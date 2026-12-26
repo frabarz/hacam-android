@@ -1,0 +1,175 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional tag to build (blank builds the current branch)
+        required: false
+        type: string
+      publish:
+        description: Publish a GitHub Release for the tag
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and verify release
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            tag="$REF_NAME"
+            publish="true"
+          else
+            tag="$INPUT_TAG"
+            publish="$INPUT_PUBLISH"
+          fi
+          version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          if [[ -z "$version" ]]; then
+            echo "error: could not read versionName from app/build.gradle.kts" >&2
+            exit 1
+          fi
+          if [[ -n "$tag" && "$tag" != "v$version" ]]; then
+            echo "error: tag $tag does not match versionName $version (expected v$version)" >&2
+            exit 1
+          fi
+          if [[ "$publish" == "true" && -z "$tag" ]]; then
+            echo "error: publishing requires a tag" >&2
+            exit 1
+          fi
+          if [[ -n "$tag" ]]; then
+            if ! git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null; then
+              echo "error: tag $tag does not exist in this checkout" >&2
+              exit 1
+            fi
+            if [[ "$(git rev-list -n1 "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+              echo "error: tag $tag does not point at the checked-out commit" >&2
+              exit 1
+            fi
+            asset="HaCam-${tag}.apk"
+          else
+            asset="HaCam-${version}-dry-run.apk"
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "asset=$asset"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.HACAM_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.HACAM_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HACAM_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HACAM_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "error: required repository secret $name is not set" >&2
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            echo "error: configure HACAM_KEYSTORE_BASE64, HACAM_KEYSTORE_PASSWORD, HACAM_KEY_ALIAS, and HACAM_KEY_PASSWORD" >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          if [[ ! -s "$RUNNER_TEMP/release.keystore" ]]; then
+            echo "error: decoded release keystore is empty" >&2
+            exit 1
+          fi
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            sandbox = false
+
+      - name: Build signed release
+        env:
+          HACAM_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          HACAM_KEYSTORE_PASSWORD: ${{ secrets.HACAM_KEYSTORE_PASSWORD }}
+          HACAM_KEY_ALIAS: ${{ secrets.HACAM_KEY_ALIAS }}
+          HACAM_KEY_PASSWORD: ${{ secrets.HACAM_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          nix develop -c gradle clean test lint assembleRelease -PrequireReleaseSigning=true --console=plain
+
+      - name: Verify signed release APK
+        env:
+          HACAM_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          HACAM_KEYSTORE_PASSWORD: ${{ secrets.HACAM_KEYSTORE_PASSWORD }}
+          HACAM_KEY_ALIAS: ${{ secrets.HACAM_KEY_ALIAS }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_ASSET: ${{ steps.meta.outputs.asset }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$RELEASE_ASSET"
+          # shellcheck disable=SC2016
+          nix develop -c bash -c '
+            set -euo pipefail
+            expected_cert="$(keytool -exportcert \
+              -alias "$HACAM_KEY_ALIAS" \
+              -keystore "$HACAM_KEYSTORE_FILE" \
+              -storepass:env HACAM_KEYSTORE_PASSWORD 2>/dev/null \
+              | sha256sum | cut -d" " -f1)"
+            scripts/verify-release-apk.sh "dist/$RELEASE_ASSET" "$RELEASE_VERSION" "$expected_cert"
+          '
+          (cd dist && sha256sum "$RELEASE_ASSET" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.meta.outputs.asset }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" \
+            dist/*.apk \
+            dist/SHA256SUMS.txt \
+            --title "HaCam $RELEASE_TAG" \
+            --generate-notes \
+            --verify-tag \
+            "${prerelease[@]}"
