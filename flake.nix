@@ -49,7 +49,8 @@
         platformVersions = [ "36" ];
         includeEmulator = false;
         includeSystemImages = false;
-        includeNDK = false;
+        includeNDK = true;
+        ndkVersion = "29.0.14206865";
         includeCmake = false;
       };
 
@@ -66,6 +67,10 @@
             jdk17
             gradle_8
             git
+            rustc
+            cargo
+            cargo-ndk
+            binutils
             androidSdk.androidsdk
           ];
 
@@ -73,6 +78,8 @@
             export JAVA_HOME=${pkgs.jdk17.home}
             export ANDROID_HOME=${androidSdk.androidsdk}/libexec/android-sdk
             export ANDROID_SDK_ROOT=$ANDROID_HOME
+            export ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | head -n1)
+            export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
             export PATH=$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH
 
             cat <<'EOF'
@@ -134,6 +141,7 @@
               (nixpkgs.lib.fileset.fileFilter regular ./settings.gradle.kts)
               (nixpkgs.lib.fileset.fileFilter regular ./gradle.properties)
               (nixpkgs.lib.fileset.fileFilter regular ./gradlew)
+              (nixpkgs.lib.fileset.fileFilter regular ./rust)
             ];
           };
         in
@@ -144,7 +152,7 @@
         assert pkgs.gradle_8.version == wrapperGradleVersion;
         pkgs.stdenvNoCC.mkDerivation {
           inherit name src;
-          nativeBuildInputs = [ pkgs.jdk17 pkgs.gradle_8 androidSdk.androidsdk ]
+          nativeBuildInputs = [ pkgs.jdk17 pkgs.gradle_8 pkgs.rustc pkgs.cargo pkgs.cargo-ndk pkgs.binutils androidSdk.androidsdk ]
             ++ nixpkgs.lib.optional robolectric robolectricRuntimes;
           dontConfigure = true;
           dontFix = true;
@@ -152,6 +160,9 @@
             export JAVA_HOME=${pkgs.jdk17.home}
             export ANDROID_HOME=${androidSdk.androidsdk}/libexec/android-sdk
             export ANDROID_SDK_ROOT=$ANDROID_HOME
+            export ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | head -n1)
+            export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
+            export CARGO_HOME=$TMPDIR/cargo-home
             export HOME=$TMPDIR/home
             export ANDROID_PREFS_ROOT=$HOME/.android
             export GRADLE_USER_HOME=$TMPDIR/gradle-home

@@ -1,0 +1,21 @@
+[package]
+name = "hacam-lib-rs"
+version = "0.1.0"
+description = "A cross-platform userspace driver for interacting with the Huawei EnVizion 360 camera (Huawei CV60)"
+repository = "https://github.com/timleg002/hacam-lib-rs"
+keywords = ["async", "driver", "camera", "protocol", "computer-vision"]
+categories = ["computer-vision"]
+edition = "2024"
+license = "Apache-2.0 OR BSD-2-Clause"
+readme = "README.md"
+
+[dependencies]
+tokio = { version = "1.47.1", features = ["full"] }
+futures = "0.3.31"
+thiserror = "2.0.16"
+nusb = "0.1.13"
+chrono = "0.4.41"
+log = "0.4.27"
+rand = "0.9.2"
+int-enum = "1.2.0"
+
