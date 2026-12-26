@@ -164,6 +164,7 @@ val cargoBuildJni by tasks.registering(Exec::class) {
         rootProject.file("rust/Cargo.lock"),
         rootProject.file("rust/hacam-lib-rs/Cargo.toml"),
         rootProject.file("rust/hacam-jni/Cargo.toml"),
+        rootProject.file("rust/.cargo/config.toml"),
     )
     outputs.dir(rustJniOut)
     commandLine(

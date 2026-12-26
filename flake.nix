@@ -70,6 +70,7 @@
             rustup
             cargo-ndk
             binutils
+            unzip
             androidSdk.androidsdk
           ];
 
@@ -145,6 +146,7 @@
               (nixpkgs.lib.fileset.fileFilter regular ./settings.gradle.kts)
               (nixpkgs.lib.fileset.fileFilter regular ./gradle.properties)
               (nixpkgs.lib.fileset.fileFilter regular ./gradlew)
+              (nixpkgs.lib.fileset.fileFilter regular ./scripts)
               (nixpkgs.lib.fileset.fileFilter regular ./rust)
             ];
           };
@@ -156,7 +158,7 @@
         assert pkgs.gradle_8.version == wrapperGradleVersion;
         pkgs.stdenvNoCC.mkDerivation {
           inherit name src;
-          nativeBuildInputs = [ pkgs.jdk17 pkgs.gradle_8 pkgs.rustup pkgs.cargo-ndk pkgs.binutils androidSdk.androidsdk ]
+          nativeBuildInputs = [ pkgs.jdk17 pkgs.gradle_8 pkgs.rustup pkgs.cargo-ndk pkgs.binutils pkgs.unzip androidSdk.androidsdk ]
             ++ nixpkgs.lib.optional robolectric robolectricRuntimes;
           dontConfigure = true;
           dontFix = true;
@@ -235,7 +237,11 @@
             cp -r app/build/reports/lint-results-debug.html $out/
             cp -r app/build/reports/lint-results-debug.xml $out/
           '' false;
-          release-build = mkCheck "release-build" [ "assembleRelease" ] "touch $out" false;
+          release-build = mkCheck "release-build" [ "assembleRelease" ] ''
+            mkdir -p $out
+            cp app/build/outputs/apk/release/app-release.apk $out/
+            ./scripts/verify-apk.sh $out/app-release.apk
+          '' false;
         });
 
       formatter = forAllSystems (system: (mkPkgs system).nixpkgs-fmt);
