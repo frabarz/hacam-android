@@ -18,7 +18,11 @@ class CameraSettingsTest {
     @Test fun `option lists include exact protocol values`() {
         assertEquals(listOf(3, 4), SettingsOptions.forSetting(CameraSetting.PHOTO_RESOLUTION).map { it.value })
         assertEquals(listOf(9, 10), SettingsOptions.forSetting(CameraSetting.VIDEO_RESOLUTION).map { it.value })
-        assertEquals((0..12).toList(), SettingsOptions.forSetting(CameraSetting.EV).map { it.value })
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12), SettingsOptions.forSetting(CameraSetting.EV).map { it.value })
+        assertEquals(
+            listOf("-2.0", "-1.67", "-1.33", "-1.0", "-0.67", "-0.33", "0.0", "+0.33", "+0.67", "+1.0", "+1.33", "+1.67", "+2.0"),
+            SettingsOptions.forSetting(CameraSetting.EV).map { it.label },
+        )
         assertEquals((0..4).toList(), SettingsOptions.forSetting(CameraSetting.WHITE_BALANCE).map { it.value })
         assertEquals((0..8).toList(), SettingsOptions.forSetting(CameraSetting.FILTER).map { it.value })
         assertEquals(listOf(0, 4, 8, 16), SettingsOptions.forSetting(CameraSetting.BITRATE).map { it.value })
@@ -37,5 +41,16 @@ class CameraSettingsTest {
         assertEquals(5, updated.filter)
         assertEquals(4, updated.photoResolution)
         assertTrue(updated.value(CameraSetting.FILTER) == 5)
+    }
+
+    @Test fun `EV slider positions map to protocol codes from minus two to plus two`() {
+        assertEquals(
+            listOf(1, 2, 3, 4, 5, 6, 0, 7, 8, 9, 10, 11, 12),
+            (0..12).map { EvScale.valueAt(it) },
+        )
+        assertEquals("0.0", EvScale.labelAt(6))
+        assertEquals("+2.0", EvScale.labelAt(12))
+        assertEquals(6, EvScale.positionOf(0))
+        for (code in 0..12) assertEquals(code, EvScale.valueAt(EvScale.positionOf(code)))
     }
 }

@@ -2,13 +2,39 @@ package cl.frabarz.hacam.camera
 
 data class SettingOption(val value: Int, val label: String)
 
+/** Maps the 13 stop EV slider positions (0 = -2.0, 6 = 0.0, 12 = +2.0) to protocol codes. */
+object EvScale {
+    private val labels = listOf(
+        "-2.0", "-1.67", "-1.33", "-1.0", "-0.67", "-0.33", "0.0",
+        "+0.33", "+0.67", "+1.0", "+1.33", "+1.67", "+2.0",
+    )
+    val options: List<SettingOption> = labels.mapIndexed { position, label ->
+        SettingOption(valueAt(position), label)
+    }
+
+    fun labelAt(position: Int): String = labels[position.coerceIn(0, labels.lastIndex)]
+
+    fun valueAt(position: Int): Int {
+        val p = position.coerceIn(0, 12)
+        return when (p) {
+            6 -> 0
+            in 0..5 -> p + 1
+            else -> p
+        }
+    }
+
+    fun positionOf(value: Int): Int = when (value) {
+        0 -> 6
+        in 1..6 -> value - 1
+        in 7..12 -> value
+        else -> 6
+    }
+}
+
 object SettingsOptions {
     private val photo = listOf(SettingOption(3, "5376x2688"), SettingOption(4, "3840x1920"))
     private val video = listOf(SettingOption(9, "1920x960"), SettingOption(10, "1280x640"))
-    private val ev = listOf(
-        "-2.0", "-1.67", "-1.33", "-1.0", "-0.67", "-0.33", "0.0",
-        "+0.33", "+0.67", "+1.0", "+1.33", "+1.67", "+2.0",
-    ).mapIndexed { index, label -> SettingOption(index, label) }
+    private val ev = EvScale.options
     private val whiteBalance = listOf("Auto", "Sunny", "Cloudy", "Tungsten", "Fluorescent")
         .mapIndexed { index, label -> SettingOption(index, label) }
     private val filters = listOf(

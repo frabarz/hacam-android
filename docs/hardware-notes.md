@@ -59,3 +59,16 @@ A forced `wm user-rotation lock 2` on the moto g84 was ignored by the app (windo
 at `ROTATION_0`) as expected for a sensor-driven portrait request. A physical 180° flip
 has not been exercised yet; verify the gate, live preview leveling, photo orientation
 (`Deg180`), and control/inset placement when flipping the phone.
+
+## 2026-12-26 — settings radio groups and EV slider
+
+Settings now uses radio groups for photo resolution, video resolution, white balance,
+filter, bitrate, and logo. Exposure compensation is a 13-position slider (−2.0 to
++2.0 in ⅓-stop steps), writes on release, and maps position 6 (`0.0`) to protocol
+EV code `0` (fixing the previous shifted EV labels).
+
+Covered by `CameraSettingsTest` (EV mapping/round-trip), `SettingsScreenTest`
+(radio selection, EV slider semantics, layout), plus `gradle test lint
+assembleDebug assembleRelease` and `verify-apk.sh`. The phone was disconnected
+from adb before this change, so on-device layout/slider drag verification is still
+pending.

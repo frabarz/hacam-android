@@ -5,37 +5,44 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cl.frabarz.hacam.camera.CameraSetting
+import cl.frabarz.hacam.camera.EvScale
 import cl.frabarz.hacam.camera.SettingsOptions
 import cl.frabarz.hacam.camera.value
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,7 +75,7 @@ fun SettingsScreen(
                     modifier = Modifier.align(Alignment.Center).testTag("settings_loading"),
                 )
                 else -> Column(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().testTag("settings_list")) {
                         item {
                             Text(
                                 text = uiState.error ?: uiState.message ?: "",
@@ -78,11 +85,16 @@ fun SettingsScreen(
                         }
                         items(CameraSetting.entries.size) { index ->
                             val setting = CameraSetting.entries[index]
-                            SettingRow(
-                                setting = setting,
-                                current = uiState.settings.value(setting),
-                                onSelect = { value -> onSettingChange(setting, value) },
-                            )
+                            val current = uiState.settings.value(setting)
+                            if (setting == CameraSetting.EV) {
+                                EvSlider(current = current, onSelect = { value -> onSettingChange(setting, value) })
+                            } else {
+                                SettingRadioGroup(
+                                    setting = setting,
+                                    current = current,
+                                    onSelect = { value -> onSettingChange(setting, value) },
+                                )
+                            }
                         }
                     }
                     Column(
@@ -130,35 +142,66 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingRow(
+private fun SettingRadioGroup(
     setting: CameraSetting,
     current: Int,
     onSelect: (Int) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val options = SettingsOptions.forSetting(setting)
-    val currentLabel = options.firstOrNull { it.value == current }?.label ?: current.toString()
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text(text = setting.title(), style = MaterialTheme.typography.labelLarge)
-        Box {
-            Button(
-                onClick = { expanded = true },
-                modifier = Modifier.fillMaxWidth().testTag("settings_${setting.name.lowercase()}"),
-            ) {
-                Text(currentLabel)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            expanded = false
-                            onSelect(option.value)
-                        },
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(
+            text = setting.title(),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
+        SettingsOptions.forSetting(setting).forEach { option ->
+            val selected = option.value == current
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(option.value) },
                     )
-                }
+                    .testTag("settings_${setting.name.lowercase()}_${option.value}")
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun EvSlider(
+    current: Int,
+    onSelect: (Int) -> Unit,
+) {
+    var position by remember(current) { mutableIntStateOf(EvScale.positionOf(current)) }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = CameraSetting.EV.title(), style = MaterialTheme.typography.labelLarge)
+            Text(text = EvScale.labelAt(position), style = MaterialTheme.typography.bodyLarge)
+        }
+        Slider(
+            value = position.toFloat(),
+            onValueChange = { position = it.roundToInt().coerceIn(0, 12) },
+            onValueChangeFinished = { onSelect(EvScale.valueAt(position)) },
+            valueRange = 0f..12f,
+            steps = 11,
+            modifier = Modifier.fillMaxWidth().testTag("settings_ev"),
+        )
     }
 }
 

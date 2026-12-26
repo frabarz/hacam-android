@@ -1,10 +1,15 @@
 package cl.frabarz.hacam.ui.settings
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import cl.frabarz.hacam.camera.CameraSetting
 import cl.frabarz.hacam.camera.CameraSettings
 import org.junit.Assert.assertEquals
@@ -22,13 +27,14 @@ class SettingsScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
     private fun content(
+        settings: CameraSettings = CameraSettings(),
         onSettingChange: (CameraSetting, Int) -> Unit = { _, _ -> },
         onSyncTime: () -> Unit = {},
         onPowerOff: () -> Unit = {},
     ) {
         composeRule.setContent {
             SettingsScreen(
-                uiState = SettingsUiState(isLoading = false, settings = CameraSettings()),
+                uiState = SettingsUiState(isLoading = false, settings = settings),
                 onSettingChange = onSettingChange,
                 onSyncTime = onSyncTime,
                 onPowerOff = onPowerOff,
@@ -37,20 +43,50 @@ class SettingsScreenTest {
         }
     }
 
-    @Test fun `loaded state shows all setting rows and bottom actions`() {
+    @Test fun `loaded state shows radio groups for short lists and bottom actions`() {
         content()
-        composeRule.onNodeWithTag("settings_photo_resolution").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_video_resolution").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_photo_resolution_4").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("settings_video_resolution_10").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("settings_sync_time").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_power_off").assertIsDisplayed()
     }
 
-    @Test fun `selecting option triggers callback`() {
+    @Test fun `selecting a radio option triggers callback`() {
         var changed: Pair<CameraSetting, Int>? = null
         content(onSettingChange = { setting, value -> changed = setting to value })
-        composeRule.onNodeWithTag("settings_photo_resolution").performClick()
-        composeRule.onNodeWithText("5376x2688").performClick()
+        composeRule.onNodeWithTag("settings_photo_resolution_3").performClick()
         assertEquals(CameraSetting.PHOTO_RESOLUTION to 3, changed)
+        composeRule.onNodeWithTag("settings_photo_resolution").assertDoesNotExist()
+    }
+
+    @Test fun `all non-EV settings expose radio options instead of a dropdown`() {
+        content()
+        for (setting in CameraSetting.entries.filter { it != CameraSetting.EV }) {
+            val tag = "settings_${setting.name.lowercase()}_" + optionValue(setting)
+            composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+    }
+
+    private fun optionValue(setting: CameraSetting): Int = when (setting) {
+        CameraSetting.PHOTO_RESOLUTION -> 3
+        CameraSetting.VIDEO_RESOLUTION -> 9
+        CameraSetting.WHITE_BALANCE -> 4
+        CameraSetting.FILTER -> 8
+        CameraSetting.BITRATE -> 16
+        CameraSetting.LOGO -> 1
+        CameraSetting.EV -> 0
+    }
+
+    @Test fun `EV slider shows the current value and writes the mapped protocol code`() {
+        var changed: Pair<CameraSetting, Int>? = null
+        content(settings = CameraSettings(ev = 0), onSettingChange = { setting, value -> changed = setting to value })
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_ev"))
+        composeRule.onNodeWithText("0.0").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_ev").performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+            setProgress(0f)
+        }
+        assertEquals(CameraSetting.EV to 1, changed)
     }
 
     @Test fun `sync button triggers callback`() {
