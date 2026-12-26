@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cl.frabarz.hacam.R
+import cl.frabarz.hacam.ui.theme.HaCamBackground
 import cl.frabarz.hacam.ui.theme.HaCamError
 import cl.frabarz.hacam.ui.theme.HaCamWarning
 
@@ -62,6 +63,7 @@ object LiveTestTags {
     const val RETRY = "live_retry"
     const val RECORDING_STATUS = "live_recording_status"
     const val SHUTTER = "live_shutter"
+    const val SHUTTER_DISC = "live_shutter_disc"
     const val SHUTTER_PROGRESS = "live_shutter_progress"
     const val RECORD = "live_record"
     const val RESOLUTION = "live_resolution"
@@ -211,10 +213,7 @@ private fun ConnectedContent(
                 .height(300.dp)
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xEB02050A),
-                        0.36f to Color(0xB802050A),
-                        0.72f to Color(0x3302050A),
-                        1f to Color.Transparent,
+                        *bottomScrimStops().map { it.position to it.color }.toTypedArray(),
                     )
                 ),
         )
@@ -401,7 +400,7 @@ private fun CaptureRow(
     onToggleRecording: () -> Unit,
 ) {
     val shutterEnabled = !uiState.isSavingPhoto && !uiState.isRecording
-    val shutterAlpha = if (shutterEnabled) 1f else .34f
+    val shutterAlpha = if (shutterEnabled || uiState.isSavingPhoto) 1f else .34f
     Box(modifier = Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
@@ -412,14 +411,13 @@ private fun CaptureRow(
                 .testTag(LiveTestTags.SHUTTER),
             contentAlignment = Alignment.Center,
         ) {
+            Box(Modifier.size(60.dp).background(Color.White.copy(alpha = shutterAlpha), CircleShape).testTag(LiveTestTags.SHUTTER_DISC))
             if (uiState.isSavingPhoto) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(30.dp).testTag(LiveTestTags.SHUTTER_PROGRESS),
-                    color = MaterialTheme.colorScheme.scrim,
+                    color = HaCamBackground,
                     strokeWidth = 2.5.dp,
                 )
-            } else {
-                Box(Modifier.size(60.dp).background(Color.White.copy(alpha = shutterAlpha), CircleShape))
             }
         }
         Button(
@@ -463,3 +461,13 @@ private fun formatElapsed(seconds: Int): String {
     val safe = seconds.coerceAtLeast(0)
     return "${safe / 60}:${(safe % 60).toString().padStart(2, '0')}"
 }
+
+internal data class ScrimStop(val position: Float, val color: Color)
+
+/** Transparent at the top of the dock shade, near-opaque at the bottom edge. */
+internal fun bottomScrimStops(): List<ScrimStop> = listOf(
+    ScrimStop(0f, Color.Transparent),
+    ScrimStop(0.36f, Color(0x3302050A)),
+    ScrimStop(0.72f, Color(0xB802050A)),
+    ScrimStop(1f, Color(0xEB02050A)),
+)

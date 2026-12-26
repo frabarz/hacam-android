@@ -3,6 +3,7 @@ package cl.frabarz.hacam.ui.live
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -184,5 +185,19 @@ class LiveScreenTest {
         composeRule.runOnIdle { state = state.copy(isLive = false) }
         composeRule.onNodeWithTag(LiveTestTags.RETRY_LIVE).performClick()
         assertEquals(1, retries)
+    }
+
+    @Test fun `bottom scrim goes from transparent at top to dark at bottom`() {
+        val stops = bottomScrimStops()
+        assertEquals(Color.Transparent, stops.first().color)
+        assertEquals(Color(0xEB02050A), stops.last().color)
+        assertEquals(stops.map { it.position }.sorted(), stops.map { it.position })
+        stops.zipWithNext().forEach { (a, b) -> org.junit.Assert.assertTrue(a.color.alpha <= b.color.alpha) }
+    }
+
+    @Test fun `saving keeps the shutter disc behind the progress indicator`() {
+        content(connected(isSavingPhoto = true))
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER_DISC, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER_PROGRESS).assertIsDisplayed()
     }
 }
