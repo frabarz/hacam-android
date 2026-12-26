@@ -80,9 +80,10 @@ app is independent of the engine.
   `timerSeconds` (0/3/10/20, not persisted), `countdown`, `isSavingPhoto`,
   `photoSequenceIndex`/`photoSequenceTotal`, `lastSavedPhoto`, `message`
   (notice text), and `lastSaved` (`SavedMedia` for the View action). Countdown
-  and notices are cancelled, the timer resets to off, and in-flight photo work
-  is cancelled on disconnect/session loss, power off, and shutdown; USB
-  permission denial resets the timer and clears the saved notice.
+  and notice auto-dismiss jobs are cancelled, the timer resets to off, and
+  in-flight photo work is cancelled on disconnect/session loss, power off, and
+  shutdown; USB permission denial resets the timer, drops the saved media, and
+  shows `USB permission denied`.
 - `SettingsViewModel` mirrors `CapturePreferences` flows in `SettingsUiState`
   and writes preference changes back through the interface. Camera settings
   remain Rust-side `SettingType` values, separate from capture preferences.
@@ -100,9 +101,10 @@ app is independent of the engine.
   cancellable job, updating `photoSequenceIndex` before each frame so the UI
   shows `Photo n of total`. The notice reports `Saved <name>`, `Saved 3 photos`,
   or appends `— no location` when location was requested but unavailable.
-- Recording start/photo capture clear the previous notice. Settings, resolution,
-  timer, shutter, and Record are disabled while a countdown, photo save, or
-  recording is active (Stop stays available while recording).
+- Recording start/photo capture clear the previous notice. Settings, timer,
+  shutter, and Record are disabled while a countdown, photo save, or recording
+  is active; resolution is disabled during recording/countdown but stays enabled
+  during photo save (Stop stays available while recording).
 
 ### Notices and external viewer
 

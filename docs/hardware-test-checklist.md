@@ -69,7 +69,7 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Settings `Photos per shutter` = `3`: one shutter press shows `Photo 1 of 3` → `Photo 2 of 3` → `Photo 3 of 3`, saves 3 distinct JPEGs in `Pictures/HaCam`, and shows `Saved 3 photos`; `1` saves a single JPEG with `Saved <name>`.
 - [ ] After a photo or video save, the save banner appears with `View`; tapping `View` opens the file in an external viewer via `ACTION_VIEW` with read permission.
 - [ ] On a device with no handler for the saved file type, tapping `View` shows `No app can open this file` and the app does not crash.
-- [ ] Saved photo/video banner auto-dismisses after about 4 seconds (photo banner also shows a save-progress spinner while saving).
+- [ ] Saved photo/video banner auto-dismisses after about 4 seconds (while saving, the shutter shows a progress spinner; the sequence row shows `Photo n of 3` for multi-shot).
 - [ ] Error notice (e.g., `Microphone permission required` or `No app can open this file`) stays visible until `Dismiss` is tapped.
 - [ ] Settings `Save photo location` = `On` (permission granted): captured JPEG has GPS latitude/longitude (plus altitude/bearing/timestamp where available) and, if 2:1, GPano XMP; gallery treats it as a 360° photo and location metadata is intact.
 - [ ] Settings `Save photo location` = `Off`: captured JPEG has no GPS EXIF tags (GPano XMP still present for 2:1 photos).
