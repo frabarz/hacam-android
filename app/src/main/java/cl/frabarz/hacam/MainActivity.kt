@@ -109,8 +109,6 @@ class MainActivity : ComponentActivity() {
                         LiveScreen(
                             uiState = uiState,
                             onConnect = { connectOrRequest() },
-                            onDisconnect = { viewModel.disconnect() },
-                            onPowerOff = viewModel::powerOff,
                             onSurfaceReady = viewModel::onSurfaceReady,
                             onStartLive = { viewModel.startLive() },
                             onCycleResolution = viewModel::cycleResolution,

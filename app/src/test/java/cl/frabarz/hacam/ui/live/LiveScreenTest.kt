@@ -1,12 +1,18 @@
 package cl.frabarz.hacam.ui.live
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import cl.frabarz.hacam.camera.CameraInfo
-import cl.frabarz.hacam.gl.Projection
+import cl.frabarz.hacam.camera.ThermalStatus
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -23,56 +29,61 @@ class LiveScreenTest {
 
     private fun content(
         state: LiveUiState,
+        onConnect: () -> Unit = {},
+        onStartLive: () -> Unit = {},
+        onCycleResolution: () -> Unit = {},
         onCycleProjection: () -> Unit = {},
+        onToggleLeveling: () -> Unit = {},
+        onCapturePhoto: () -> Unit = {},
+        onToggleRecording: () -> Unit = {},
+        onOpenSettings: () -> Unit = {},
     ) {
         composeRule.setContent {
             LiveScreen(
                 uiState = state,
-                onConnect = {},
-                onDisconnect = {},
+                onConnect = onConnect,
+                onSurfaceReady = {},
+                onStartLive = onStartLive,
+                onCycleResolution = onCycleResolution,
                 onCycleProjection = onCycleProjection,
+                onToggleLeveling = onToggleLeveling,
+                onCapturePhoto = onCapturePhoto,
+                onToggleRecording = onToggleRecording,
+                onOpenSettings = onOpenSettings,
                 previewContent = {},
             )
         }
     }
 
+    private fun connected(
+        isLive: Boolean = true,
+        isRecording: Boolean = false,
+        recordingSeconds: Int = 0,
+        isSavingPhoto: Boolean = false,
+        levelEnabled: Boolean = true,
+        thermalWarning: Boolean = false,
+    ) = LiveUiState(
+        connection = LiveConnectionState.CONNECTED,
+        isLive = isLive,
+        isRecording = isRecording,
+        recordingSeconds = recordingSeconds,
+        isSavingPhoto = isSavingPhoto,
+        levelEnabled = levelEnabled,
+        thermalWarning = thermalWarning,
+        thermal = if (thermalWarning) ThermalStatus.WARM else ThermalStatus.OK,
+    )
+
     @Test fun `disconnected state shows connect action`() {
-        content(LiveUiState(connection = LiveConnectionState.DISCONNECTED))
+        var connects = 0
+        content(LiveUiState(connection = LiveConnectionState.DISCONNECTED), onConnect = { connects += 1 })
         composeRule.onNodeWithText("Camera not connected").assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.CONNECT).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.CONNECT).performClick()
+        assertEquals(1, connects)
     }
 
     @Test fun `connecting state shows progress`() {
         content(LiveUiState(connection = LiveConnectionState.CONNECTING))
         composeRule.onNodeWithTag(LiveTestTags.PROGRESS).assertIsDisplayed()
-    }
-
-    @Test fun `connected state shows preview and controls`() {
-        content(
-            LiveUiState(
-                connection = LiveConnectionState.CONNECTED,
-                cameraInfo = CameraInfo("ABILITY", "v1", "v2"),
-            )
-        )
-        composeRule.onNodeWithTag(LiveTestTags.PREVIEW).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.POWER).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.SHUTTER).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.RECORD).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.RESOLUTION).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.PROJECTION).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.SETTINGS).assertIsDisplayed()
-    }
-
-    @Test fun `projection button shows current mode and invokes callback`() {
-        var changes = 0
-        content(
-            LiveUiState(connection = LiveConnectionState.CONNECTED, projection = Projection.LITTLE_PLANET),
-            onCycleProjection = { changes += 1 },
-        )
-        composeRule.onNodeWithText(Projection.LITTLE_PLANET.label).assertIsDisplayed()
-        composeRule.onNodeWithTag(LiveTestTags.PROJECTION).performClick()
-        assertEquals(1, changes)
     }
 
     @Test fun `error state shows message and retry`() {
@@ -81,14 +92,97 @@ class LiveScreenTest {
         composeRule.onNodeWithTag(LiveTestTags.RETRY).assertIsDisplayed()
     }
 
-    @Test fun `connected state shows thermal warning when hot`() {
+    @Test fun `connected idle state shows only the overlay controls and no telemetry`() {
+        content(connected())
+        composeRule.onNodeWithTag(LiveTestTags.PREVIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.SETTINGS).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.RECORD).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.PROJECTION).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.RESOLUTION).assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsDisplayed()
+        composeRule.onNodeWithTag("live_power").assertDoesNotExist()
+        composeRule.onNodeWithText("fps", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("VSC010Z", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(LiveTestTags.RECORDING_STATUS).assertDoesNotExist()
+        composeRule.onNodeWithTag(LiveTestTags.THERMAL_WARNING).assertDoesNotExist()
+    }
+
+    @Test fun `adjustment controls and capture dock invoke callbacks`() {
+        var res = 0; var proj = 0; var level = 0; var photo = 0; var record = 0; var settings = 0
         content(
-            LiveUiState(
-                connection = LiveConnectionState.CONNECTED,
-                thermal = cl.frabarz.hacam.camera.ThermalStatus.HOT,
-                thermalWarning = true,
-            )
+            connected(),
+            onCycleResolution = { res += 1 },
+            onCycleProjection = { proj += 1 },
+            onToggleLeveling = { level += 1 },
+            onCapturePhoto = { photo += 1 },
+            onToggleRecording = { record += 1 },
+            onOpenSettings = { settings += 1 },
         )
+        composeRule.onNodeWithTag(LiveTestTags.RESOLUTION).performClick()
+        composeRule.onNodeWithTag(LiveTestTags.PROJECTION).performClick()
+        composeRule.onNodeWithTag(LiveTestTags.LEVEL).performClick()
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER).performClick()
+        composeRule.onNodeWithTag(LiveTestTags.RECORD).performClick()
+        composeRule.onNodeWithTag(LiveTestTags.SETTINGS).performClick()
+        assertEquals(1, res)
+        assertEquals(1, proj)
+        assertEquals(1, level)
+        assertEquals(1, photo)
+        assertEquals(1, record)
+        assertEquals(1, settings)
+    }
+
+    @Test fun `level control exposes selected state`() {
+        content(connected(levelEnabled = true))
+        composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsSelected()
+    }
+
+    @Test fun `level control exposes unselected state`() {
+        content(connected(levelEnabled = false))
+        composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsNotSelected()
+    }
+
+    @Test fun `recording shows timer and disables capture-conflicting controls`() {
+        content(connected(isRecording = true, recordingSeconds = 12))
+        composeRule.onNodeWithTag(LiveTestTags.RECORDING_STATUS).assertIsDisplayed()
+        composeRule.onNodeWithText("REC 0:12").assertIsDisplayed()
+        composeRule.onNodeWithText("Stop 0:12").assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.RESOLUTION).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.SETTINGS).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.PROJECTION).assertIsEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.RECORD).assertIsEnabled()
+    }
+
+    @Test fun `saving photo shows progress and disables settings and capture`() {
+        content(connected(isSavingPhoto = true))
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.SETTINGS).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.RECORD).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER_PROGRESS).assertIsDisplayed()
+    }
+
+    @Test fun `thermal warning appears only when active`() {
+        content(connected(thermalWarning = true))
         composeRule.onNodeWithTag(LiveTestTags.THERMAL_WARNING).assertIsDisplayed()
+        composeRule.onNodeWithText("Camera is warm").assertIsDisplayed()
+    }
+
+    @Test fun `retry live appears when stream is not live and invokes callback`() {
+        var retries = 0
+        var state by mutableStateOf(connected())
+        composeRule.setContent {
+            LiveScreen(
+                uiState = state,
+                onConnect = {},
+                onStartLive = { retries += 1 },
+                previewContent = {},
+            )
+        }
+        composeRule.runOnIdle { state = state.copy(isLive = false) }
+        composeRule.onNodeWithTag(LiveTestTags.RETRY_LIVE).performClick()
+        assertEquals(1, retries)
     }
 }
