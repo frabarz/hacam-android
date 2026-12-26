@@ -78,11 +78,13 @@ fun SettingsScreen(
                     modifier = Modifier.align(Alignment.Center).testTag("settings_loading"),
                 )
                 else -> Column(modifier = Modifier.fillMaxSize()) {
+                    val locationError = uiState.error == LOCATION_PERMISSION_ERROR
+                    val topError = uiState.error?.takeUnless { locationError }
                     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().testTag("settings_list")) {
                         item {
                             Text(
-                                text = uiState.error ?: uiState.message ?: "",
-                                color = if (uiState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                text = topError ?: uiState.message ?: "",
+                                color = if (topError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(12.dp),
                             )
                         }
@@ -116,6 +118,7 @@ fun SettingsScreen(
                         item {
                             SaveLocationSetting(
                                 current = uiState.saveLocation,
+                                error = if (locationError) uiState.error else null,
                                 onSelect = onSaveLocationChange,
                             )
                         }
@@ -226,6 +229,7 @@ private fun PhotosPerShutterSetting(
 @Composable
 private fun SaveLocationSetting(
     current: Boolean,
+    error: String?,
     onSelect: (Boolean) -> Unit,
 ) {
     val options = listOf(false to "Off", true to "On")
@@ -248,6 +252,16 @@ private fun SaveLocationSetting(
                     Text(text = label, maxLines = 1)
                 }
             }
+        }
+        error?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .testTag("settings_location_error"),
+            )
         }
     }
 }

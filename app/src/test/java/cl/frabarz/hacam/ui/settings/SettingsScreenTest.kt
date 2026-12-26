@@ -4,11 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -34,6 +36,8 @@ class SettingsScreenTest {
         settings: CameraSettings = CameraSettings(),
         photosPerShutter: Int = 1,
         saveLocation: Boolean = false,
+        error: String? = null,
+        message: String? = null,
         onSettingChange: (CameraSetting, Int) -> Unit = { _, _ -> },
         onPhotosPerShutterChange: (Int) -> Unit = {},
         onSaveLocationChange: (Boolean) -> Unit = {},
@@ -47,6 +51,8 @@ class SettingsScreenTest {
                     settings = settings,
                     photosPerShutter = photosPerShutter,
                     saveLocation = saveLocation,
+                    error = error,
+                    message = message,
                 ),
                 onSettingChange = onSettingChange,
                 onPhotosPerShutterChange = onPhotosPerShutterChange,
@@ -154,6 +160,25 @@ class SettingsScreenTest {
         assertEquals(listOf(true, false), changes)
         composeRule.onNodeWithTag("settings_save_location_off").assertIsSelected()
         composeRule.onNodeWithTag("settings_save_location_on").assertIsNotSelected()
+    }
+
+    @Test fun `location permission error renders with the save location row`() {
+        content(saveLocation = false, error = "Location permission required")
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location_on"))
+        composeRule.onNodeWithText("Save photo location").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_save_location_off").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("settings_save_location_on").assertIsDisplayed().assertIsNotSelected()
+        composeRule.onNodeWithTag("settings_location_error").assertIsDisplayed()
+        composeRule.onNodeWithText("Location permission required").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Location permission required").assertCountEquals(1)
+        composeRule.onNodeWithTag("settings_sync_time").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_power_off").assertIsDisplayed()
+    }
+
+    @Test fun `generic settings error still renders at the top`() {
+        content(error = "Could not read settings")
+        composeRule.onNodeWithText("Could not read settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_location_error").assertDoesNotExist()
     }
 
     @Test fun `sync button triggers callback`() {

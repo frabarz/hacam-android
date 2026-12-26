@@ -43,7 +43,8 @@ class SettingsViewModel(
     }
 
     fun reportLocationPermissionDenied() {
-        _state.update { it.copy(error = "Location permission required") }
+        preferences.setSaveLocation(false)
+        _state.update { it.copy(saveLocation = false, error = LOCATION_PERMISSION_ERROR) }
     }
 
     fun load() {

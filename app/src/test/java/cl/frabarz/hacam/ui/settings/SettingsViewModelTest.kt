@@ -109,6 +109,17 @@ class SettingsViewModelTest {
         assertEquals(false, vm.state.value.saveLocation)
     }
 
+    @Test fun `permission denied clears previously enabled save location`() = runTest {
+        val prefs = InMemoryCapturePreferences(initialLocation = true)
+        val vm = SettingsViewModel(session(connectedEngine(), this), prefs)
+        assertEquals(true, prefs.saveLocation.value)
+        assertEquals(true, vm.state.value.saveLocation)
+        vm.reportLocationPermissionDenied()
+        assertEquals("Location permission required", vm.state.value.error)
+        assertEquals(false, prefs.saveLocation.value)
+        assertEquals(false, vm.state.value.saveLocation)
+    }
+
     @Test fun `load failure sets error and loading false`() = runTest {
         val engine = connectedEngine()
         engine.failRead = true
