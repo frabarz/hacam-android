@@ -15,6 +15,9 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] If `nusb` fd/claim fails, record the error and switch `CameraEngine` to Kotlin `bulkTransfer` fallback.
 
 ## 3. Live view
+- [ ] Overlay dock: preview fills the screen; Settings sits below the status bar; `360°`, resolution, `Level`, shutter, and `Record` sit fully above the gesture/navigation bar.
+- [ ] Idle overlay has no live badge, camera model, fps, glass blur, decorative chip icons, or Power button.
+- [ ] Recording shows `REC 0:00`, dims/disables resolution, Settings, and shutter, keeps `Stop 0:00` reachable, and leaves projection/leveling usable.
 - [ ] 1280x640 and 1920x960 start and look correct.
 - [ ] 4K (3840x1920) works; if not, hide code 11 and default to 1920.
 - [ ] 360°, little planet, crystal ball, and flat projections render; drag, pinch zoom, double-tap reset.
@@ -37,6 +40,7 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 ## 6. Settings
 - [ ] Each of the seven settings changes, persists after leaving/re-entering, and reads back.
 - [ ] Sync camera clock updates timestamps on the next photo/video.
+- [ ] `Power off camera` sits above the navigation bar; Cancel does nothing; confirm powers off and returns to the disconnected gate.
 
 ## 7. Power and detach
 - [ ] Power off powers down the camera and disconnects the app.

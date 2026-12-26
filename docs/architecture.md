@@ -32,6 +32,18 @@ If `nusb` cannot claim/wrap the fd on a real device, implement a Kotlin
 `BotTransport`/`HaCam`) and swap it in `DefaultAppContainer`; the rest of the
 app is independent of the engine.
 
+## Live screen UI
+
+- The live screen is an edge-to-edge overlay: the 360° preview fills the screen
+  behind transparent system bars, with top/bottom gradient scrims for legibility.
+- Top row: Settings gear only (below `statusBarsPadding`). While recording, a
+  plain `REC m:ss` label appears on the left and Settings is disabled.
+- Bottom dock: plain text controls (`projection`, `resolution`, `Level`) above a
+  centered Photo shutter and a `Record`/`Stop` action, padded by
+  `navigationBarsPadding()`. Controls are flat dark surfaces; no blur/glass.
+- Power off lives in Settings behind a confirmation dialog, not in the live dock.
+- The app uses a fixed dark camera theme and dark transparent system bars.
+
 ## Media pipeline
 
 - **Live**: camera Annex-B H.264 → `CameraSession.nextFrame()` → `VideoDecoder`

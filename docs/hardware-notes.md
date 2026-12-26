@@ -39,3 +39,12 @@ Verified on device:
 
 Still pending on hardware: photo capture/save, video recording with audio,
 settings read/write, power-off/detach at each state, 16 KB-page device.
+
+## 2026-12-26 — overlay dock UI verification (moto g84 5G)
+
+Verified on the debug build with the CV60 connected:
+- Live idle: preview is edge-to-edge, Settings gear sits below the status bar, and `360° / 1920 / Level`, the centered shutter, and `Record` all sit above the 3-button navigation bar. No live badge, model, fps, glass blur, or Power button appears.
+- Recording: top-left `REC 0:04`; `1920` and Settings dim; shutter dims; `Stop 0:04` stays reachable. Stopping returned to idle and saved a 7.4 MB MP4 in `Movies/HaCam`.
+- Settings: dark theme loads, its bottom actions are above the navigation bar, and `Power off camera` opens the confirmation dialog. Confirming powered the camera off, disconnected, and returned to the disconnected gate. No crashes were logged.
+
+Photo-save progress UI was covered by Compose tests only (camera had been powered off before taking a still).
