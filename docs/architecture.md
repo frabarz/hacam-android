@@ -69,7 +69,10 @@ app is independent of the engine.
   for SPS/PPS + IDR), mux with `AudioRecorder` AAC → MediaStore
   `Movies/HaCam`.
 - **Settings**: read/write individual Rust `SettingType` values; clock sync
-  reads all settings, replaces date/time with local time, writes back.
+  reads all settings, replaces date/time with local time, writes back. The
+  settings screen hides a setting when its reported value is not in the known
+  option list (CV60 firmware reports bitrate as raw `2` and ignores bitrate
+  writes).
 
 ## Solo capture and photo geotagging
 

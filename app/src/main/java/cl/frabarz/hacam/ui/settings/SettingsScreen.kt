@@ -88,8 +88,14 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(12.dp),
                             )
                         }
-                        items(CameraSetting.entries.size) { index ->
-                            val setting = CameraSetting.entries[index]
+                        val visibleSettings = CameraSetting.entries.filter { setting ->
+                            setting == CameraSetting.EV ||
+                                SettingsOptions.forSetting(setting).any {
+                                    it.value == uiState.settings.value(setting)
+                                }
+                        }
+                        items(visibleSettings.size) { index ->
+                            val setting = visibleSettings[index]
                             val current = uiState.settings.value(setting)
                             val options = SettingsOptions.forSetting(setting)
                             when {

@@ -118,3 +118,13 @@ the last portrait orientation; photo orientation reads display rotation at
 shutter tap. Unit tests cover the tracker and manifest/requested orientation;
 a physical 180° flip with rotation lock enabled still needs device validation
 per checklist section 8.
+
+## 2026-12-26 — bitrate setting unsupported by camera firmware
+
+Reading bitrate individually (`setting code 12`) returns a fixed `2` regardless
+of writes, while the full-settings block reports byte 35 as `0`. Writing byte
+35 directly or through the single-setting command (tested with 0/1/2/3/4/8/16/32)
+does not change the camera's read-back. The settings screen now hides any
+setting whose reported value is not in its known option list, so the broken
+bitrate row no longer shows a raw `2`; the camera firmware does not expose a
+usable bitrate control.

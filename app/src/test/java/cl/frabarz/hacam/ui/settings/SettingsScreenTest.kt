@@ -81,6 +81,14 @@ class SettingsScreenTest {
         assertEquals(CameraSetting.PHOTO_RESOLUTION to 3, changed)
     }
 
+    @Test fun `unsupported camera value hides its setting row instead of showing a raw number`() {
+        content(settings = CameraSettings(bitrate = 2))
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_logo_0"))
+        composeRule.onNodeWithTag("settings_logo_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_bitrate").assertDoesNotExist()
+        composeRule.onNodeWithText("2").assertDoesNotExist()
+    }
+
     @Test fun `longer option settings keep a dropdown selector`() {
         var changed: Pair<CameraSetting, Int>? = null
         content(onSettingChange = { setting, value -> changed = setting to value })
