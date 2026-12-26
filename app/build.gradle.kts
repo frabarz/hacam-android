@@ -8,6 +8,28 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val releaseKeystoreFile = providers.environmentVariable("HACAM_KEYSTORE_FILE").orNull?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword = providers.environmentVariable("HACAM_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = providers.environmentVariable("HACAM_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = providers.environmentVariable("HACAM_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = listOf(
+    releaseKeystoreFile,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { it != null }
+val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull == "true"
+
+if (hasReleaseSigning && !file(requireNotNull(releaseKeystoreFile)).isFile) {
+    throw GradleException("HACAM_KEYSTORE_FILE does not exist: $releaseKeystoreFile")
+}
+if (requireReleaseSigning && !hasReleaseSigning) {
+    throw GradleException(
+        "Release signing requires HACAM_KEYSTORE_FILE, HACAM_KEYSTORE_PASSWORD, " +
+            "HACAM_KEY_ALIAS, and HACAM_KEY_PASSWORD",
+    )
+}
+
 android {
     namespace = "cl.frabarz.hacam"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -29,6 +51,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(requireNotNull(releaseKeystoreFile))
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -41,9 +74,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Debug signing keeps `assembleRelease` usable out of the box.
-            // Replace with a real keystore before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Debug signing keeps local `assembleRelease` usable out of the box.
+            // Release builds in CI pass -PrequireReleaseSigning=true and sign
+            // with HACAM_* environment variables.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
