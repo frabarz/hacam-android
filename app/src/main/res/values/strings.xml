@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">HaCam</string>
     <string name="camera_not_connected">Camera not connected</string>
+    <string name="action_retry">Retry</string>
 </resources>

@@ -1,0 +1,30 @@
+package cl.frabarz.hacam.di
+
+import android.content.Context
+import cl.frabarz.hacam.camera.CameraSession
+import cl.frabarz.hacam.camera.RustCameraEngine
+import cl.frabarz.hacam.usb.UsbAccess
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+
+interface AppContainer {
+    val cameraSession: CameraSession
+    val usbAccess: UsbAccess
+}
+
+interface AppContainerProvider {
+    val container: AppContainer
+}
+
+class DefaultAppContainer(context: Context) : AppContainer {
+    private val cameraDispatcher = Executors.newSingleThreadExecutor { thread ->
+        Thread(thread, "hacam-camera").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val engine = RustCameraEngine()
+    override val cameraSession: CameraSession = CameraSession(engine, appScope, cameraDispatcher)
+    override val usbAccess: UsbAccess = UsbAccess(context.applicationContext)
+}
