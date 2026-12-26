@@ -1,5 +1,10 @@
 package cl.frabarz.hacam
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.ActivityInfo
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -22,5 +27,15 @@ class MainActivityTest {
     fun `placeholder shows app name and disconnected state`() {
         composeRule.onNodeWithText("HaCam").assertIsDisplayed()
         composeRule.onNodeWithText("Camera not connected").assertIsDisplayed()
+    }
+
+    @Test
+    fun `main activity allows portrait and reverse portrait only`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val info = context.packageManager.getActivityInfo(
+            ComponentName(context, MainActivity::class.java),
+            0,
+        )
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, info.screenOrientation)
     }
 }

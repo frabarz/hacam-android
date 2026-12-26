@@ -47,7 +47,13 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Detach during live: no crash, connection closed, app returns to "Camera not connected".
 - [ ] Background/foreground, rotation, and screen-off while live do not leak native handles.
 
-## 8. 16 KB pages (if a device is available)
+## 8. Flipped phone (portrait + reverse portrait)
+- [ ] Rotating the phone to 90°/270° keeps the app in portrait.
+- [ ] Flipping the phone 180° (camera on top) rotates the UI upright so the controls remain below the preview and above the navigation bar.
+- [ ] Live preview horizon/leveling stays correct in 180°.
+- [ ] Photo captured in 180° has the correct orientation.
+
+## 9. 16 KB pages (if a device is available)
 - [ ] Install debug/release APK on a 16 KB-page device or emulator.
 - [ ] App launches; live/photo/recording work without linker/RELRO crashes.
 - [ ] `adb shell getconf PAGE_SIZE` reports 16384; record result.

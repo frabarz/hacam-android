@@ -43,6 +43,9 @@ app is independent of the engine.
   `navigationBarsPadding()`. Controls are flat dark surfaces; no blur/glass.
 - Power off lives in Settings behind a confirmation dialog, not in the live dock.
 - The app uses a fixed dark camera theme and dark transparent system bars.
+- `MainActivity` uses `android:screenOrientation="sensorPortrait"`: only 0° and
+  180° portrait are allowed, so the camera can be flipped to the top edge of the phone
+  without exposing landscape orientations.
 
 ## Media pipeline
 

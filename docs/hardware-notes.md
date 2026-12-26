@@ -48,3 +48,14 @@ Verified on the debug build with the CV60 connected:
 - Settings: dark theme loads, its bottom actions are above the navigation bar, and `Power off camera` opens the confirmation dialog. Confirming powered the camera off, disconnected, and returned to the disconnected gate. No crashes were logged.
 
 Photo-save progress UI was covered by Compose tests only (camera had been powered off before taking a still).
+
+## 2026-12-26 — portrait-only rotation
+
+`MainActivity` now declares `android:screenOrientation="sensorPortrait"`, which permits
+normal (0°) and reverse (180°) portrait from the device sensor but blocks 90°/270°
+landscape. `MainActivityTest` asserts the manifest value on API 29 and 35.
+
+A forced `wm user-rotation lock 2` on the moto g84 was ignored by the app (window stayed
+at `ROTATION_0`) as expected for a sensor-driven portrait request. A physical 180° flip
+has not been exercised yet; verify the gate, live preview leveling, photo orientation
+(`Deg180`), and control/inset placement when flipping the phone.
