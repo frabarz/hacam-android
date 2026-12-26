@@ -5,6 +5,9 @@ import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.RustCameraEngine
 import cl.frabarz.hacam.media.AndroidMediaSink
 import cl.frabarz.hacam.media.MediaSink
+import cl.frabarz.hacam.video.MediaMuxerVideoRecorder
+import cl.frabarz.hacam.video.VideoRecorderFactory
+import java.io.File
 import cl.frabarz.hacam.usb.UsbAccess
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +19,8 @@ interface AppContainer {
     val cameraSession: CameraSession
     val usbAccess: UsbAccess
     val mediaSink: MediaSink
+    val videoRecorderFactory: VideoRecorderFactory
+    val createRecordingFile: () -> File
 }
 
 interface AppContainerProvider {
@@ -31,4 +36,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val cameraSession: CameraSession = CameraSession(engine, appScope, cameraDispatcher)
     override val usbAccess: UsbAccess = UsbAccess(context.applicationContext)
     override val mediaSink: MediaSink = AndroidMediaSink(context.applicationContext)
+    override val videoRecorderFactory: VideoRecorderFactory = VideoRecorderFactory { MediaMuxerVideoRecorder(it) }
+    override val createRecordingFile: () -> File = {
+        File(context.applicationContext.cacheDir, "recording-${System.currentTimeMillis()}.mp4")
+    }
 }

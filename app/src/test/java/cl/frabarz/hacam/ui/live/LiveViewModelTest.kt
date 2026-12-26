@@ -8,11 +8,15 @@ import cl.frabarz.hacam.camera.PhotoOrientation
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.usb.CameraConnection
+import cl.frabarz.hacam.video.VideoRecorderFactory
+import java.io.File
 import cl.frabarz.hacam.util.MainDispatcherRule
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -39,9 +43,19 @@ class LiveViewModelTest {
         testScope: TestScope,
         sink: FakeFrameSink = FakeFrameSink(),
         mediaSink: FakeMediaSink = FakeMediaSink(),
+        recorderFactory: VideoRecorderFactory = FakeVideoRecorderFactory(),
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
-        return LiveViewModel(session(engine, testScope, dispatcher), sink, dispatcher, mediaSink = mediaSink)
+        return LiveViewModel(
+            session(engine, testScope, dispatcher),
+            sink,
+            dispatcher,
+            mediaSink = mediaSink,
+            recorderFactory = recorderFactory,
+            createRecordingFile = { File.createTempFile("hacam-test", ".mp4").also { it.delete() } },
+            idlePoll = { awaitCancellation() },
+            recordingTick = { awaitCancellation() },
+        )
     }
 
     @Test fun `connect opens session and enters connected state`() = runTest {
@@ -159,5 +173,77 @@ class LiveViewModelTest {
         assertTrue(!vm.state.value.isSavingPhoto)
         assertNotNull(vm.state.value.message)
         assertNull(vm.state.value.lastSavedPhoto)
+    }
+
+    @Test fun `startRecording stops live starts recorder and feeds frames`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val sink = FakeFrameSink()
+        val fakeRecorder = FakeVideoRecorder()
+        val factory = FakeVideoRecorderFactory(fakeRecorder)
+        val vm = viewModel(engine, this, sink, recorderFactory = factory)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        engine.calls.clear()
+        engine.nextFrames = ArrayDeque(listOf(NativeFrame(byteArrayOf(9, 8, 7), 1, 10)))
+        vm.toggleRecording(true)
+        runCurrent()
+        assertTrue(vm.state.value.isRecording)
+        assertTrue(engine.calls.indexOf("stopLive") < engine.calls.indexOf("startRecording"))
+        assertEquals(1280, fakeRecorder.width)
+        assertEquals(640, fakeRecorder.height)
+        assertEquals(1, fakeRecorder.frames.size)
+        assertArrayEquals(byteArrayOf(9, 8, 7), fakeRecorder.frames.single())
+        assertEquals(1280 to 640, sink.configurations.last())
+        vm.disconnect()
+    }
+
+    @Test fun `stopRecording finalizes saves video and restarts live`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 9))
+        val media = FakeMediaSink()
+        val fakeRecorder = FakeVideoRecorder()
+        val vm = viewModel(engine, this, mediaSink = media, recorderFactory = FakeVideoRecorderFactory(fakeRecorder))
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        vm.toggleRecording(true)
+        runCurrent()
+        assertTrue(vm.state.value.isRecording)
+        vm.toggleRecording(true)
+        runCurrent()
+        assertTrue(!vm.state.value.isRecording)
+        assertTrue(fakeRecorder.stopped >= 1)
+        assertNotNull(media.savedVideo)
+        assertEquals("HaCam_video.mp4", vm.state.value.message?.removePrefix("Saved "))
+        assertEquals("startLive:9", engine.calls.last { it.startsWith("startLive") })
+        vm.stopLive()
+    }
+
+    @Test fun `recording without microphone permission reports message and does not start`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val vm = viewModel(engine, this)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        vm.toggleRecording(false)
+        assertTrue(!vm.state.value.isRecording)
+        assertEquals("Microphone permission required", vm.state.value.message)
+        vm.stopLive()
+    }
+
+    @Test fun `detach during recording discards temp file and releases recorder`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val media = FakeMediaSink()
+        val fakeRecorder = FakeVideoRecorder()
+        val factory = FakeVideoRecorderFactory(fakeRecorder)
+        val vm = viewModel(engine, this, mediaSink = media, recorderFactory = factory)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        vm.toggleRecording(true)
+        runCurrent()
+        val temp = factory.createdFile!!
+        assertTrue(temp.exists())
+        vm.disconnect()
+        assertTrue(fakeRecorder.stopped >= 1)
+        assertNull(media.savedVideo)
+        assertTrue(!temp.exists())
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
     }
 }

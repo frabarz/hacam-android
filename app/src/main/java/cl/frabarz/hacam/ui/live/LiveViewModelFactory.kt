@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.NoOpMediaSink
+import cl.frabarz.hacam.video.NoOpVideoRecorderFactory
+import cl.frabarz.hacam.video.VideoRecorderFactory
+import java.io.File
 import cl.frabarz.hacam.video.FrameSink
 import cl.frabarz.hacam.video.VideoDecoder
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,10 +18,12 @@ class LiveViewModelFactory(
     private val frameSink: FrameSink = VideoDecoder(),
     private val frameDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val mediaSink: MediaSink = NoOpMediaSink,
+    private val recorderFactory: VideoRecorderFactory = NoOpVideoRecorderFactory,
+    private val createRecordingFile: () -> File = { File("recording.mp4") },
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(LiveViewModel::class.java)) { "Unknown ViewModel: ${modelClass.name}" }
-        return LiveViewModel(session, frameSink, frameDispatcher, mediaSink) as T
+        return LiveViewModel(session, frameSink, frameDispatcher, mediaSink, recorderFactory, createRecordingFile) as T
     }
 }

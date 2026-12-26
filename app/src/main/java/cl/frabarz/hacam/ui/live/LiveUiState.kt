@@ -16,6 +16,7 @@ data class LiveUiState(
     val levelEnabled: Boolean = true,
     val isLive: Boolean = false,
     val isRecording: Boolean = false,
+    val recordingSeconds: Int = 0,
     val isSavingPhoto: Boolean = false,
     val lastSavedPhoto: String? = null,
     val fps: Int = 0,

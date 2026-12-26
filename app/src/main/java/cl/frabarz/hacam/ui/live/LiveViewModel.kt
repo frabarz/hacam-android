@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.CameraSessionState
+import cl.frabarz.hacam.camera.CameraSetting
+import cl.frabarz.hacam.camera.VideoResolution
 import cl.frabarz.hacam.camera.LiveResolution
 import cl.frabarz.hacam.camera.PhotoOrientation
 import cl.frabarz.hacam.media.MediaSink
@@ -13,6 +15,10 @@ import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.usb.CameraConnection
 import cl.frabarz.hacam.video.FrameSink
+import cl.frabarz.hacam.video.NoOpVideoRecorderFactory
+import cl.frabarz.hacam.video.VideoRecorder
+import cl.frabarz.hacam.video.VideoRecorderFactory
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,7 +35,11 @@ class LiveViewModel(
     private val frameSink: FrameSink,
     private val frameDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val mediaSink: MediaSink = NoOpMediaSink,
+    private val recorderFactory: VideoRecorderFactory = NoOpVideoRecorderFactory,
+    private val createRecordingFile: () -> File = { File("recording.mp4") },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val idlePoll: suspend () -> Unit = { delay(IDLE_POLL_MS) },
+    private val recordingTick: suspend () -> Unit = { delay(1000) },
 ) : ViewModel() {
     private val _state = MutableStateFlow(LiveUiState())
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
@@ -41,6 +51,9 @@ class LiveViewModel(
     private var liveStarted = false
     private var framesInWindow = 0
     private var windowStart = clock()
+    @Volatile private var recorder: VideoRecorder? = null
+    private var recordingFile: File? = null
+    private var recordingTimer: Job? = null
 
     init {
         viewModelScope.launch {
@@ -121,6 +134,105 @@ class LiveViewModel(
         }
     }
 
+    fun toggleRecording(hasAudioPermission: Boolean) {
+        val current = _state.value
+        if (current.connection != LiveConnectionState.CONNECTED) return
+        if (current.isRecording) {
+            viewModelScope.launch { stopRecordingInternal(save = true) }
+            return
+        }
+        if (!hasAudioPermission) {
+            _state.update { it.copy(message = "Microphone permission required") }
+            return
+        }
+        viewModelScope.launch { startRecordingInternal() }
+    }
+
+    private suspend fun startRecordingInternal() {
+        if (_state.value.isRecording || _state.value.isSavingPhoto) return
+        var rec: VideoRecorder? = null
+        var file: File? = null
+        try {
+            val videoResolution = VideoResolution.fromCode(session.readSetting(CameraSetting.VIDEO_RESOLUTION))
+            cancelPreview()
+            recordingTimer?.cancel()
+            recordingTimer = null
+            if (liveStarted) {
+                runCatching { session.stopLive() }
+                liveStarted = false
+            }
+            session.startRecording()
+            file = createRecordingFile()
+            rec = recorderFactory.create(file)
+            rec.start(videoResolution.width, videoResolution.height)
+            recorder = rec
+            recordingFile = file
+            frameSink.configure(previewSurface, videoResolution.width, videoResolution.height)
+            _state.update { it.copy(isRecording = true, recordingSeconds = 0, message = null) }
+            launchPreviewLoop()
+            startRecordingTimer()
+        } catch (e: Exception) {
+            runCatching { session.stopRecording() }
+            runCatching { rec?.close() }
+            recorder = null
+            file?.delete()
+            recordingFile = null
+            _state.update { it.copy(isRecording = false, message = e.message ?: "Could not start recording") }
+            if (_state.value.connection == LiveConnectionState.CONNECTED) startLive()
+        }
+    }
+
+    private suspend fun stopRecordingInternal(save: Boolean) {
+        cancelPreview()
+        recordingTimer?.cancel()
+        recordingTimer = null
+        val rec = recorder
+        recorder = null
+        val file = recordingFile
+        recordingFile = null
+        runCatching { session.stopRecording() }
+        rec?.let {
+            runCatching { it.stop() }
+            runCatching { it.close() }
+        }
+        _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
+        if (save && file != null) {
+            try {
+                val name = mediaSink.saveVideo(file)
+                _state.update { it.copy(message = "Saved $name") }
+            } catch (e: Exception) {
+                _state.update { it.copy(message = e.message ?: "Could not save video") }
+            }
+        }
+        file?.delete()
+        if (_state.value.connection == LiveConnectionState.CONNECTED) {
+            val liveResolution = _state.value.liveResolution
+            frameSink.configure(previewSurface, liveResolution.width, liveResolution.height)
+            startLive(liveResolution)
+        }
+    }
+
+    private fun startRecordingTimer() {
+        recordingTimer?.cancel()
+        recordingTimer = viewModelScope.launch {
+            while (isActive) {
+                recordingTick()
+                _state.update { it.copy(recordingSeconds = it.recordingSeconds + 1) }
+            }
+        }
+    }
+
+    private fun discardRecording() {
+        recordingTimer?.cancel()
+        recordingTimer = null
+        val rec = recorder
+        recorder = null
+        rec?.let { runCatching { it.close() } }
+        recordingFile?.delete()
+        recordingFile = null
+        _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
+    }
+
     fun onSurfaceReady(surface: Surface?) {
         previewSurface = surface
         if (surface == null) {
@@ -143,7 +255,7 @@ class LiveViewModel(
                 windowStart = clock()
                 frameSink.configure(previewSurface, resolution.width, resolution.height)
                 _state.update {
-                    it.copy(liveResolution = resolution, isLive = true, fps = 0, message = null)
+                    it.copy(liveResolution = resolution, isLive = true, fps = 0)
                 }
                 launchPreviewLoop()
             } catch (e: Exception) {
@@ -157,7 +269,7 @@ class LiveViewModel(
     }
 
     fun setLiveResolution(resolution: LiveResolution) {
-        if (resolution == _state.value.liveResolution) return
+        if (resolution == _state.value.liveResolution || _state.value.isRecording) return
         viewModelScope.launch {
             val wasLive = liveStarted || _state.value.isLive
             if (wasLive) stopLiveInternal()
@@ -185,6 +297,9 @@ class LiveViewModel(
         connectJob?.cancel()
         viewModelScope.launch {
             cancelPreview()
+            val wasRecording = recorder != null
+            discardRecording()
+            if (wasRecording) runCatching { session.stopRecording() }
             liveStarted = false
             runCatching { session.disconnect() }
             frameSink.close()
@@ -232,10 +347,19 @@ class LiveViewModel(
                     break
                 }
                 if (frame == null) {
-                    delay(IDLE_POLL_MS)
+                    idlePoll()
                     continue
                 }
                 frameSink.feed(frame.data)
+                val activeRecorder = recorder
+                if (activeRecorder != null) {
+                    try {
+                        activeRecorder.writeVideo(frame.data)
+                    } catch (e: Exception) {
+                        reportLiveFailure(e)
+                        break
+                    }
+                }
                 recordFrame(frame.thermal)
             }
         }
@@ -277,6 +401,7 @@ class LiveViewModel(
 
     override fun onCleared() {
         cancelPreview()
+        discardRecording()
         closeConnection()
         super.onCleared()
     }

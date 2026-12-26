@@ -204,8 +204,12 @@ private fun ConnectedContent(
             ) {
                 Text(if (uiState.isSavingPhoto) "Saving…" else "Photo")
             }
-            Button(onClick = onToggleRecording, modifier = Modifier.testTag(LiveTestTags.RECORD)) {
-                Text(if (uiState.isRecording) "Stop" else "Record")
+            Button(
+                onClick = onToggleRecording,
+                enabled = !uiState.isSavingPhoto,
+                modifier = Modifier.testTag(LiveTestTags.RECORD),
+            ) {
+                Text(if (uiState.isRecording) "Stop ${uiState.recordingSeconds}s" else "Record")
             }
         }
     }
@@ -217,6 +221,7 @@ private fun statusText(uiState: LiveUiState): String {
         if (info != null) append(info.model).append(" · ")
         append(uiState.liveResolution.label)
         if (uiState.fps > 0) append(" · ").append(uiState.fps).append(" fps")
+        if (uiState.isRecording) append(" · REC ").append(uiState.recordingSeconds).append("s")
         if (uiState.thermal != cl.frabarz.hacam.camera.ThermalStatus.OK) {
             append(" · ").append(uiState.thermal.name)
         }

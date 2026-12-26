@@ -11,6 +11,7 @@ class FakeCameraEngine(
     var failOpen: Boolean = false,
     var failNextFrame: Boolean = false,
     var failPhoto: Boolean = false,
+    var settingValues: MutableMap<Int, Int> = mutableMapOf(3 to 4, 4 to 10, 7 to 0, 8 to 0, 9 to 0, 12 to 0, 17 to 0),
 ) : CameraEngine {
     val openedFds = mutableListOf<Int>()
     val closedHandles = mutableListOf<Long>()
@@ -81,7 +82,7 @@ class FakeCameraEngine(
 
     override fun readSetting(handle: Long, settingCode: Int): Int {
         calls += "readSetting:$settingCode"
-        return 0
+        return settingValues[settingCode] ?: 0
     }
 
     override fun writeSetting(handle: Long, settingCode: Int, value: Int) {
