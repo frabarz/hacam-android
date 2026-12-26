@@ -60,3 +60,19 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Install debug/release APK on a 16 KB-page device or emulator.
 - [ ] App launches; live/photo/recording work without linker/RELRO crashes.
 - [ ] `adb shell getconf PAGE_SIZE` reports 16384; record result.
+
+## 10. Solo capture and photo geotagging
+- [ ] Timer button cycles `Timer off` → `Timer 3s` → `Timer 10s` → `Timer 20s`; selection persists only for the session and resets to off after disconnect/session loss.
+- [ ] Photo with 3s, 10s, and 20s timers shows a descending countdown overlay and captures one photo when it reaches zero.
+- [ ] Record with 3s, 10s, and 20s timers shows a descending countdown and starts recording (with the REC clock starting at 0) when it reaches zero.
+- [ ] `Cancel` during a photo or record countdown closes the overlay and neither captures a photo nor starts recording; shutter/Record/Settings stay reachable afterwards.
+- [ ] Settings `Photos per shutter` = `3`: one shutter press shows `Photo 1 of 3` → `Photo 2 of 3` → `Photo 3 of 3`, saves 3 distinct JPEGs in `Pictures/HaCam`, and shows `Saved 3 photos`; `1` saves a single JPEG with `Saved <name>`.
+- [ ] After a photo or video save, the save banner appears with `View`; tapping `View` opens the file in an external viewer via `ACTION_VIEW` with read permission.
+- [ ] On a device with no handler for the saved file type, tapping `View` shows `No app can open this file` and the app does not crash.
+- [ ] Saved photo/video banner auto-dismisses after about 4 seconds (photo banner also shows a save-progress spinner while saving).
+- [ ] Error notice (e.g., `Microphone permission required` or `No app can open this file`) stays visible until `Dismiss` is tapped.
+- [ ] Settings `Save photo location` = `On` (permission granted): captured JPEG has GPS latitude/longitude (plus altitude/bearing/timestamp where available) and, if 2:1, GPano XMP; gallery treats it as a 360° photo and location metadata is intact.
+- [ ] Settings `Save photo location` = `Off`: captured JPEG has no GPS EXIF tags (GPano XMP still present for 2:1 photos).
+- [ ] First time enabling `Save photo location` asks for location permission; denying keeps the setting Off and shows `Location permission required`.
+- [ ] Granting only approximate/coarse location enables `Save photo location`; capture succeeds and tags the photo using a network fix when available (or reports `Saved <name> — no location` if no fix arrives within ~5 s).
+- [ ] `Save photo location` = `On` with no fix available still saves the photo, with the `— no location` notice suffix and no GPS tags.

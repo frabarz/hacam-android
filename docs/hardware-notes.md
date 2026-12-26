@@ -73,3 +73,32 @@ Covered by `CameraSettingsTest` (EV mapping/round-trip), `SettingsScreenTest`
 assembleDebug assembleRelease` and `verify-apk.sh`. The phone was disconnected
 from adb before this change, so on-device layout/slider drag verification is still
 pending.
+
+## 2026-12-26 — solo capture and photo geotagging (implementation only)
+
+Implemented and unit/Compose-tested:
+- Session self-timer (off/3s/10s/20s) with countdown overlay and Cancel for both
+  photo capture and recording; timer resets on disconnect/session loss.
+- Persisted `Photos per shutter` (1 or 3) with sequential multi-shot capture and
+  `Photo n of 3` status; persisted `Save photo location` preference.
+- Capture notices with `View` (`ACTION_VIEW` + read grant), no-handler fallback
+  (`No app can open this file`), error `Dismiss`, and ~4 s auto-dismiss for saved
+  media.
+- GPS EXIF written before GPano XMP in `Gallery.savePhoto`; `AndroidLocationSource`
+  (fine/coarse permission handling, GPS only with fine, network with either),
+  location wait up to 5 s, and `— no location` notice when no fix is available.
+- `MainActivity` location permission launcher for fine + coarse; denial shows
+  `Location permission required` in Settings.
+
+Covered by `CapturePreferencesTest`, `PhotoMetadataTest`, `PhotoSphereTest`,
+`MediaViewerTest`, `AndroidLocationSourceTest`, `SettingsViewModelTest`,
+`SettingsScreenTest`, `LiveViewModelTest`, and `LiveScreenTest`.
+`nix develop -c gradle test lint assembleDebug assembleRelease --console=plain`
+passed (166 unit tests, 0 failures; lint and both APKs built), and
+`nix develop -c scripts/verify-apk.sh app/build/outputs/apk/release/app-release.apk`
+reported `APK verification successful`.
+
+On-device verification of timers, multi-shot, notices/viewer (including the
+no-viewer fallback), and photo geotagging is pending until the phone/CV60 camera
+is connected (`adb devices` listed none on 2026-12-26). Run section 10 of
+`docs/hardware-test-checklist.md` and record results here.
