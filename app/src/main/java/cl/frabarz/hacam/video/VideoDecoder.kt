@@ -1,8 +1,10 @@
 package cl.frabarz.hacam.video
 
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
+import android.util.Log
 import android.view.Surface
 
 /** Hardware H.264 decoder rendering into [Surface]; waits for a keyframe and drops when behind. */
@@ -47,10 +49,37 @@ class VideoDecoder : FrameSink {
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, MAX_INPUT)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
-        return MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).also {
-            it.configure(format, target, null, 0)
-            it.start()
-            codec = it
+        val codec = decoderFor(width, height)
+        try {
+            codec.configure(format, target, null, 0)
+            codec.start()
+        } catch (e: Exception) {
+            runCatching { codec.release() }
+            throw e
+        }
+        this.codec = codec
+        return codec
+    }
+
+    private fun decoderFor(width: Int, height: Int): MediaCodec {
+        val infos = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+        val candidates = infos.filter { info ->
+            !info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) }
+        }.map { info ->
+            val supports = runCatching {
+                val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+                val maxWidth = caps.supportedWidths.upper
+                val maxHeight = caps.supportedHeights.upper
+                width <= maxWidth && height <= maxHeight && caps.isSizeSupported(width, height)
+            }.getOrDefault(false)
+            DecoderCandidate(info.name, info.isHardwareAccelerated, supports)
+        }
+        val name = pickDecoder(candidates)
+        Log.d(TAG, "AVC decoder for ${width}x$height -> $name; candidates=$candidates")
+        return if (name != null) {
+            MediaCodec.createByCodecName(name)
+        } else {
+            MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         }
     }
 
@@ -74,6 +103,7 @@ class VideoDecoder : FrameSink {
     }
 
     private companion object {
+        const val TAG = "HaCam"
         const val INPUT_WAIT_US = 20_000L
         const val FRAME_US = 40_000L
         const val MAX_INPUT = 4 * 1024 * 1024

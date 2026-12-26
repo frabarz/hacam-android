@@ -5,3 +5,10 @@
 # Keep line numbers for readable crash reports.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# JNI contract: JNI looks these names up directly and constructs NativeFrame.
+-keep class cl.frabarz.hacam.camera.RustBridge { *; }
+-keep class cl.frabarz.hacam.camera.NativeFrame { *; }
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}

@@ -41,6 +41,20 @@ if ! readelf -lW "$SO" | awk '
   exit 1
 fi
 
+DEXDUMP="$(find -L "${ANDROID_HOME:?ANDROID_HOME is required}/build-tools" -name dexdump | sort -V | tail -n1)"
+unzip -p "$APK" classes.dex > "$TMP/classes.dex"
+"$DEXDUMP" "$TMP/classes.dex" > "$TMP/dexdump.txt"
+if ! awk '
+  /Class descriptor/ && /Lcl\/frabarz\/hacam\/camera\/NativeFrame;/ { inclass=1; next }
+  inclass && /Class descriptor/ { exit }
+  inclass && /name *: .<init>./ { ctor=1 }
+  inclass && /type *: .\(\[BII\)V./ { sig=1 }
+  END { exit !(ctor && sig) }
+' "$TMP/dexdump.txt"; then
+  echo "error: R8 stripped or renamed NativeFrame([BII)V required by JNI" >&2
+  exit 1
+fi
+
 ZIPALIGN="$(find -L "${ANDROID_HOME:?ANDROID_HOME is required}/build-tools" -name zipalign | sort -V | tail -n1)"
 "$ZIPALIGN" -c -P 16 -v 4 "$APK" | tail -n 3
 echo "APK verification successful"
