@@ -103,6 +103,10 @@ class MainActivity : ComponentActivity() {
                             uiState = settingsState,
                             onSettingChange = settingsViewModel::update,
                             onSyncTime = settingsViewModel::syncTime,
+                            onPowerOff = {
+                                showSettings = false
+                                viewModel.powerOff()
+                            },
                             onBack = { showSettings = false },
                         )
                     } else {

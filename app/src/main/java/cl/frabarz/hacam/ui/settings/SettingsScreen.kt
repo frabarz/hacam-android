@@ -1,17 +1,25 @@
 package cl.frabarz.hacam.ui.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,11 +43,14 @@ fun SettingsScreen(
     uiState: SettingsUiState,
     onSettingChange: (CameraSetting, Int) -> Unit,
     onSyncTime: () -> Unit,
+    onPowerOff: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showPowerConfirm by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
                 title = { Text("Camera settings") },
@@ -51,7 +62,7 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Box(modifier = Modifier.padding(padding).fillMaxSize().navigationBarsPadding()) {
             when {
                 uiState.isLoading -> CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).testTag("settings_loading"),
@@ -74,15 +85,47 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Button(
-                        onClick = onSyncTime,
-                        modifier = Modifier.fillMaxWidth().padding(12.dp).testTag("settings_sync_time"),
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("Sync camera clock")
+                        Button(
+                            onClick = onSyncTime,
+                            modifier = Modifier.fillMaxWidth().testTag("settings_sync_time"),
+                        ) {
+                            Text("Sync camera clock")
+                        }
+                        OutlinedButton(
+                            onClick = { showPowerConfirm = true },
+                            modifier = Modifier.fillMaxWidth().testTag("settings_power_off"),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = .6f)),
+                        ) {
+                            Text("Power off camera")
+                        }
                     }
                 }
             }
         }
+    }
+    if (showPowerConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPowerConfirm = false },
+            title = { Text("Power off camera?") },
+            text = { Text("HaCam will disconnect and turn the camera off.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPowerConfirm = false
+                        onPowerOff()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Power off") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPowerConfirm = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
