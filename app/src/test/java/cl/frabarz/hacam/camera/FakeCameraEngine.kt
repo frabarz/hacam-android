@@ -14,6 +14,7 @@ class FakeCameraEngine(
     var failRead: Boolean = false,
     var failWrite: Boolean = false,
     var failModel: Boolean = false,
+    var failKeepalive: Boolean = false,
     var settingValues: MutableMap<Int, Int> = mutableMapOf(3 to 4, 4 to 10, 7 to 0, 8 to 0, 9 to 0, 12 to 0, 17 to 0),
 ) : CameraEngine {
     val openedFds = mutableListOf<Int>()
@@ -84,6 +85,7 @@ class FakeCameraEngine(
     override fun keepAlive(handle: Long) {
         keepaliveCount += 1
         calls += "keepAlive"
+        if (failKeepalive) throw IOException("keepalive failed")
     }
 
     override fun readSetting(handle: Long, settingCode: Int): Int {

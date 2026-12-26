@@ -22,6 +22,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -56,10 +57,12 @@ class LiveViewModelTest {
         mediaSink: MediaSink = FakeMediaSink(),
         recorderFactory: VideoRecorderFactory = FakeVideoRecorderFactory(),
         countdownTick: suspend () -> Unit = { kotlinx.coroutines.delay(1000) },
+        sessionFactory: ((CoroutineDispatcher) -> CameraSession)? = null,
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
+        val cameraSession = sessionFactory?.invoke(dispatcher) ?: session(engine, testScope, dispatcher)
         return LiveViewModel(
-            session(engine, testScope, dispatcher),
+            cameraSession,
             sink,
             dispatcher,
             mediaSink = mediaSink,
@@ -528,5 +531,69 @@ class LiveViewModelTest {
         shutdownTick.send(Unit)
         runCurrent()
         assertTrue(shutdownEngine.photoCalls.isEmpty())
+    }
+
+    @Test fun `session disconnect during video countdown resets timer and prevents recording`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        var cameraSession: CameraSession? = null
+        val vm = viewModel(
+            engine,
+            this,
+            countdownTick = { tick.receive() },
+            sessionFactory = { dispatcher ->
+                CameraSession(engine, backgroundScope, dispatcher).also { cameraSession = it }
+            },
+        )
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.toggleRecording(true)
+        assertNotNull(vm.state.value.countdown)
+        cameraSession!!.disconnect()
+        runCurrent()
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
+        assertNull(vm.state.value.countdown)
+        assertEquals(0, vm.state.value.timerSeconds)
+        repeat(3) {
+            tick.send(Unit)
+            runCurrent()
+        }
+        assertTrue(!vm.state.value.isRecording)
+        assertTrue(!engine.calls.contains("startRecording"))
+    }
+
+    @Test fun `session failure during video countdown resets timer and prevents recording`() = runTest {
+        var now = 0L
+        val engine = FakeCameraEngine(
+            settingValues = mutableMapOf(4 to 10),
+            failKeepalive = true,
+        )
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            engine,
+            this,
+            countdownTick = { tick.receive() },
+            sessionFactory = { dispatcher ->
+                CameraSession(engine, backgroundScope, dispatcher, clock = { now })
+            },
+        )
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.toggleRecording(true)
+        assertNotNull(vm.state.value.countdown)
+        now = 1_000L
+        repeat(3) {
+            advanceTimeBy(100)
+            runCurrent()
+        }
+        assertEquals(LiveConnectionState.ERROR, vm.state.value.connection)
+        assertNull(vm.state.value.countdown)
+        assertEquals(0, vm.state.value.timerSeconds)
+        repeat(3) {
+            tick.send(Unit)
+            runCurrent()
+        }
+        assertTrue(!vm.state.value.isRecording)
+        assertTrue(!engine.calls.contains("startRecording"))
     }
 }

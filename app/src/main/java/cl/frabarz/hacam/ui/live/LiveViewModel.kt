@@ -68,16 +68,26 @@ class LiveViewModel(
         viewModelScope.launch {
             session.state.collect { sessionState ->
                 when (sessionState) {
-                    CameraSessionState.Disconnected -> _state.update {
-                        if (it.connection == LiveConnectionState.CONNECTED || it.connection == LiveConnectionState.CONNECTING) {
-                            it.copy(connection = LiveConnectionState.DISCONNECTED, cameraInfo = null, isLive = false)
-                        } else it
+                    CameraSessionState.Disconnected -> {
+                        val current = _state.value
+                        if (current.connection == LiveConnectionState.CONNECTED || current.connection == LiveConnectionState.CONNECTING) {
+                            resetCaptureTimer()
+                            _state.update {
+                                it.copy(connection = LiveConnectionState.DISCONNECTED, cameraInfo = null, isLive = false)
+                            }
+                        }
                     }
                     is CameraSessionState.Connected -> _state.update {
                         it.copy(connection = LiveConnectionState.CONNECTED, cameraInfo = sessionState.info, error = null)
                     }
-                    is CameraSessionState.Failed -> _state.update {
-                        it.copy(connection = LiveConnectionState.ERROR, error = sessionState.message, isLive = false)
+                    is CameraSessionState.Failed -> {
+                        val current = _state.value
+                        if (current.connection == LiveConnectionState.CONNECTED || current.connection == LiveConnectionState.CONNECTING) {
+                            resetCaptureTimer()
+                        }
+                        _state.update {
+                            it.copy(connection = LiveConnectionState.ERROR, error = sessionState.message, isLive = false)
+                        }
                     }
                 }
             }
@@ -89,6 +99,7 @@ class LiveViewModel(
     }
 
     fun onPermissionDenied() {
+        resetCaptureTimer()
         _state.update {
             it.copy(connection = LiveConnectionState.DISCONNECTED, message = "USB permission denied")
         }
@@ -96,6 +107,7 @@ class LiveViewModel(
 
     fun connect(newConnection: CameraConnection?) {
         if (newConnection == null) {
+            resetCaptureTimer()
             _state.update {
                 it.copy(connection = LiveConnectionState.DISCONNECTED, message = "Camera not available")
             }
@@ -216,6 +228,10 @@ class LiveViewModel(
             }
             countdownTick()
             ensureActive()
+            val current = _state.value
+            if (current.connection != LiveConnectionState.CONNECTED ||
+                current.countdown?.target != target
+            ) return@launch
             countdownJob = null
             _state.update { it.copy(countdown = null) }
             onComplete()
@@ -233,20 +249,31 @@ class LiveViewModel(
         _state.update { it.copy(timerSeconds = 0) }
     }
 
+    private fun canStartRecording(): Boolean {
+        val current = _state.value
+        return current.connection == LiveConnectionState.CONNECTED &&
+            !current.isRecording &&
+            !current.isSavingPhoto &&
+            current.countdown == null
+    }
+
     private suspend fun startRecordingInternal() {
-        if (_state.value.isRecording || _state.value.isSavingPhoto) return
+        if (!canStartRecording()) return
         var rec: VideoRecorder? = null
         var file: File? = null
         var resolution: VideoResolution? = null
         try {
             resolution = VideoResolution.fromCode(session.readSetting(CameraSetting.VIDEO_RESOLUTION))
+            if (!canStartRecording()) return
             cancelPreviewAndJoin()
             recordingTimer?.cancel()
             recordingTimer = null
+            if (!canStartRecording()) return
             if (liveStarted) {
                 runCatching { session.stopLive() }
                 liveStarted = false
             }
+            if (!canStartRecording()) return
             session.startRecording()
             file = createRecordingFile()
             rec = recorderFactory.create(file)
