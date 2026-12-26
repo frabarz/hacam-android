@@ -246,4 +246,47 @@ class LiveViewModelTest {
         assertTrue(!temp.exists())
         assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
     }
+
+    @Test fun `powerOff invokes powerOff then disconnects and closes connection once`() = runTest {
+        val engine = FakeCameraEngine()
+        val vm = viewModel(engine, this)
+        val connection = FakeConnection(42)
+        vm.connect(connection)
+        vm.powerOff()
+        assertTrue(engine.calls.indexOf("powerOff") >= 0)
+        assertTrue(engine.calls.indexOf("powerOff") < engine.calls.indexOf("close"))
+        assertEquals(1, connection.closes)
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
+        assertEquals("Camera powered off", vm.state.value.message)
+    }
+
+    @Test fun `shutdown while recording discards temp and releases recorder`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val media = FakeMediaSink()
+        val fakeRecorder = FakeVideoRecorder()
+        val factory = FakeVideoRecorderFactory(fakeRecorder)
+        val vm = viewModel(engine, this, mediaSink = media, recorderFactory = factory)
+        val connection = FakeConnection(42)
+        vm.connect(connection)
+        vm.startLive()
+        vm.toggleRecording(true)
+        runCurrent()
+        val temp = factory.createdFile!!
+        vm.shutdown()
+        assertTrue(fakeRecorder.stopped >= 1)
+        assertNull(media.savedVideo)
+        assertTrue(!temp.exists())
+        assertEquals(1, connection.closes)
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
+    }
+
+    @Test fun `thermal hot sets warning state`() = runTest {
+        val engine = FakeCameraEngine(nextFrames = ArrayDeque(listOf(NativeFrame(byteArrayOf(1), 2, 9))))
+        val vm = viewModel(engine, this)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        assertEquals(ThermalStatus.HOT, vm.state.value.thermal)
+        assertTrue(vm.state.value.thermalWarning)
+        vm.stopLive()
+    }
 }

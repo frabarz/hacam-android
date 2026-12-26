@@ -21,6 +21,7 @@ data class LiveUiState(
     val lastSavedPhoto: String? = null,
     val fps: Int = 0,
     val thermal: ThermalStatus = ThermalStatus.OK,
+    val thermalWarning: Boolean = false,
     val message: String? = null,
     val error: String? = null,
 )

@@ -80,4 +80,15 @@ class LiveScreenTest {
         composeRule.onNodeWithTag(LiveTestTags.ERROR).assertIsDisplayed()
         composeRule.onNodeWithTag(LiveTestTags.RETRY).assertIsDisplayed()
     }
+
+    @Test fun `connected state shows thermal warning when hot`() {
+        content(
+            LiveUiState(
+                connection = LiveConnectionState.CONNECTED,
+                thermal = cl.frabarz.hacam.camera.ThermalStatus.HOT,
+                thermalWarning = true,
+            )
+        )
+        composeRule.onNodeWithTag(LiveTestTags.THERMAL_WARNING).assertIsDisplayed()
+    }
 }

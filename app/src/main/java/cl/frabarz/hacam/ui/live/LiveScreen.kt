@@ -37,6 +37,7 @@ object LiveTestTags {
     const val PROJECTION = "live_projection"
     const val LEVEL = "live_level"
     const val SETTINGS = "live_settings"
+    const val THERMAL_WARNING = "live_thermal_warning"
 }
 
 @Composable
@@ -44,6 +45,7 @@ fun LiveScreen(
     uiState: LiveUiState,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onPowerOff: () -> Unit = onDisconnect,
     onSurfaceReady: (Surface?) -> Unit = {},
     onStartLive: () -> Unit = {},
     onCycleResolution: () -> Unit = {},
@@ -65,6 +67,7 @@ fun LiveScreen(
             LiveConnectionState.CONNECTED -> ConnectedContent(
                 uiState = uiState,
                 onDisconnect = onDisconnect,
+                onPowerOff = onPowerOff,
                 onStartLive = onStartLive,
                 onCycleResolution = onCycleResolution,
                 onCycleProjection = onCycleProjection,
@@ -135,6 +138,7 @@ private fun ErrorGate(message: String, onRetry: () -> Unit) {
 private fun ConnectedContent(
     uiState: LiveUiState,
     onDisconnect: () -> Unit,
+    onPowerOff: () -> Unit,
     onStartLive: () -> Unit,
     onCycleResolution: () -> Unit,
     onCycleProjection: () -> Unit,
@@ -156,6 +160,18 @@ private fun ConnectedContent(
                 .testTag(LiveTestTags.PREVIEW),
         ) {
             previewContent(uiState)
+            if (uiState.thermalWarning) {
+                Text(
+                    text = "Camera is warm — watch the temperature",
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 48.dp)
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag(LiveTestTags.THERMAL_WARNING),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
             Text(
                 text = statusText(uiState),
                 modifier = Modifier
@@ -188,8 +204,8 @@ private fun ConnectedContent(
             Button(onClick = onOpenSettings, modifier = Modifier.testTag(LiveTestTags.SETTINGS)) {
                 Text("Settings")
             }
-            Button(onClick = onDisconnect, modifier = Modifier.testTag(LiveTestTags.POWER)) {
-                Text("Disconnect")
+            Button(onClick = onPowerOff, modifier = Modifier.testTag(LiveTestTags.POWER)) {
+                Text("Power off")
             }
         }
         Row(

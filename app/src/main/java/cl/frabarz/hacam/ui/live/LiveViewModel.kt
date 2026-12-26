@@ -293,6 +293,30 @@ class LiveViewModel(
         _state.update { it.copy(levelEnabled = !it.levelEnabled) }
     }
 
+    fun powerOff() {
+        viewModelScope.launch {
+            cancelPreview()
+            val wasRecording = recorder != null
+            discardRecording()
+            if (wasRecording) runCatching { session.stopRecording() }
+            liveStarted = false
+            runCatching { session.powerOff() }
+            runCatching { session.disconnect() }
+            frameSink.close()
+            closeConnection()
+            _state.update {
+                it.copy(
+                    connection = LiveConnectionState.DISCONNECTED,
+                    cameraInfo = null,
+                    isLive = false,
+                    fps = 0,
+                    thermalWarning = false,
+                    message = "Camera powered off",
+                )
+            }
+        }
+    }
+
     fun disconnect() {
         connectJob?.cancel()
         viewModelScope.launch {
@@ -310,6 +334,7 @@ class LiveViewModel(
                     cameraInfo = null,
                     isLive = false,
                     fps = 0,
+                    thermalWarning = false,
                 )
             }
         }
@@ -375,7 +400,13 @@ class LiveViewModel(
             framesInWindow = 0
             windowStart = now
         }
-        _state.update { it.copy(thermal = thermal, fps = fps) }
+        _state.update {
+            it.copy(
+                thermal = thermal,
+                fps = fps,
+                thermalWarning = thermal == ThermalStatus.WARM || thermal == ThermalStatus.HOT,
+            )
+        }
     }
 
     private fun reportLiveFailure(e: Exception) {
