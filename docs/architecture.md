@@ -70,9 +70,12 @@ app is independent of the engine.
   `Movies/HaCam`.
 - **Settings**: read/write individual Rust `SettingType` values; clock sync
   reads all settings, replaces date/time with local time, writes back. The
-  settings screen hides a setting when its reported value is not in the known
-  option list (CV60 firmware reports bitrate as raw `2` and ignores bitrate
-  writes).
+  Material 3 settings screen groups rows under `Camera`, `Solo capture`, and
+  `Camera actions`, uses a standard back icon, switches for boolean preferences,
+  exposed dropdowns for longer option lists, and clickable action rows for
+  sync/power-off. It hides a setting when its reported value is not in the
+  known option list (CV60 firmware reports bitrate as raw `2` and ignores
+  bitrate writes).
 
 ## Solo capture and photo geotagging
 

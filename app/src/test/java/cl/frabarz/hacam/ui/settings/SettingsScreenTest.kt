@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -43,6 +45,7 @@ class SettingsScreenTest {
         onSaveLocationChange: (Boolean) -> Unit = {},
         onSyncTime: () -> Unit = {},
         onPowerOff: () -> Unit = {},
+        onBack: () -> Unit = {},
     ) {
         composeRule.setContent {
             SettingsScreen(
@@ -59,17 +62,45 @@ class SettingsScreenTest {
                 onSaveLocationChange = onSaveLocationChange,
                 onSyncTime = onSyncTime,
                 onPowerOff = onPowerOff,
-                onBack = {},
+                onBack = onBack,
             )
         }
     }
 
-    @Test fun `short option settings use segmented buttons and bottom actions remain`() {
+    @Test fun `loading state shows progress`() {
+        composeRule.setContent {
+            SettingsScreen(
+                uiState = SettingsUiState(isLoading = true),
+                onSettingChange = { _, _ -> },
+                onPhotosPerShutterChange = {},
+                onSaveLocationChange = {},
+                onSyncTime = {},
+                onPowerOff = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithTag("settings_loading").assertIsDisplayed()
+    }
+
+    @Test fun `top bar uses standard title and back icon`() {
+        var backs = 0
+        content(onBack = { backs += 1 })
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_back").performClick()
+        assertEquals(1, backs)
+    }
+
+    @Test fun `sections group camera, solo capture, and camera actions`() {
         content()
+        composeRule.onNodeWithText("Camera").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_photo_resolution_4").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("settings_video_resolution_10").assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_logo_0"))
-        composeRule.onNodeWithTag("settings_logo_0").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location"))
+        composeRule.onNodeWithText("Solo capture").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_save_location").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_power_off"))
+        composeRule.onNodeWithText("Camera actions").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sync_time").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_power_off").assertIsDisplayed()
     }
@@ -137,7 +168,7 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag("settings_photos_per_shutter_1").assertIsNotSelected()
     }
 
-    @Test fun `save photo location row shows Off and On and fires callback`() {
+    @Test fun `save photo location uses a switch and fires callback`() {
         val changes = mutableListOf<Boolean>()
         var state by mutableStateOf(SettingsUiState(isLoading = false, saveLocation = false))
         composeRule.setContent {
@@ -154,31 +185,26 @@ class SettingsScreenTest {
                 onBack = {},
             )
         }
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location_on"))
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location"))
         composeRule.onNodeWithText("Save photo location").assertIsDisplayed()
-        composeRule.onNodeWithText("Off").assertIsDisplayed()
-        composeRule.onNodeWithText("On").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_save_location_off").assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag("settings_save_location_on").assertIsDisplayed().assertIsNotSelected()
-        composeRule.onNodeWithTag("settings_save_location_on").performClick()
+        composeRule.onNodeWithTag("settings_save_location").assertIsOff()
+        composeRule.onNodeWithTag("settings_save_location").performClick()
         assertEquals(listOf(true), changes)
-        composeRule.onNodeWithTag("settings_save_location_on").assertIsSelected()
-        composeRule.onNodeWithTag("settings_save_location_off").assertIsNotSelected()
-        composeRule.onNodeWithTag("settings_save_location_off").performClick()
+        composeRule.onNodeWithTag("settings_save_location").assertIsOn()
+        composeRule.onNodeWithTag("settings_save_location").performClick()
         assertEquals(listOf(true, false), changes)
-        composeRule.onNodeWithTag("settings_save_location_off").assertIsSelected()
-        composeRule.onNodeWithTag("settings_save_location_on").assertIsNotSelected()
+        composeRule.onNodeWithTag("settings_save_location").assertIsOff()
     }
 
     @Test fun `location permission error renders with the save location row`() {
         content(saveLocation = false, error = "Location permission required")
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location_on"))
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location"))
         composeRule.onNodeWithText("Save photo location").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_save_location_off").assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag("settings_save_location_on").assertIsDisplayed().assertIsNotSelected()
-        composeRule.onNodeWithTag("settings_location_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_save_location").assertIsOff()
+        composeRule.onNodeWithTag("settings_location_error", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Location permission required").assertIsDisplayed()
         composeRule.onAllNodesWithText("Location permission required").assertCountEquals(1)
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_power_off"))
         composeRule.onNodeWithTag("settings_sync_time").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_power_off").assertIsDisplayed()
     }
@@ -189,9 +215,10 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag("settings_location_error").assertDoesNotExist()
     }
 
-    @Test fun `sync button triggers callback`() {
+    @Test fun `sync action row triggers callback`() {
         var synced = 0
         content(onSyncTime = { synced += 1 })
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_sync_time"))
         composeRule.onNodeWithTag("settings_sync_time").performClick()
         assertEquals(1, synced)
     }
@@ -199,6 +226,7 @@ class SettingsScreenTest {
     @Test fun `power off requires confirmation and cancel does nothing`() {
         var powerOffCalls = 0
         content(onPowerOff = { powerOffCalls += 1 })
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_power_off"))
         composeRule.onNodeWithTag("settings_power_off").performClick()
         composeRule.onNodeWithText("Power off camera?").assertIsDisplayed()
         composeRule.onNodeWithText("HaCam will disconnect and turn the camera off.").assertIsDisplayed()
@@ -211,6 +239,7 @@ class SettingsScreenTest {
     @Test fun `confirming power off invokes callback once`() {
         var powerOffCalls = 0
         content(onPowerOff = { powerOffCalls += 1 })
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_power_off"))
         composeRule.onNodeWithTag("settings_power_off").performClick()
         composeRule.onNodeWithText("Power off").performClick()
         assertEquals(1, powerOffCalls)

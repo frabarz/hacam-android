@@ -1,34 +1,42 @@
 package cl.frabarz.hacam.ui.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cl.frabarz.hacam.camera.CameraSetting
 import cl.frabarz.hacam.camera.EvScale
@@ -60,40 +69,65 @@ fun SettingsScreen(
     var showPowerConfirm by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("Camera settings") },
+                title = { Text("Settings") },
                 navigationIcon = {
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("settings_back")) {
-                        Text("Back")
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back")) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize().navigationBarsPadding()) {
+        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when {
                 uiState.isLoading -> CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).testTag("settings_loading"),
                 )
-                else -> Column(modifier = Modifier.fillMaxSize()) {
+                else -> {
                     val locationError = uiState.error == LOCATION_PERMISSION_ERROR
                     val topError = uiState.error?.takeUnless { locationError }
-                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().testTag("settings_list")) {
-                        item {
-                            Text(
-                                text = topError ?: uiState.message ?: "",
-                                color = if (topError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(12.dp),
-                            )
+                    val topMessage = topError ?: uiState.message
+                    val visibleSettings = CameraSetting.entries.filter { setting ->
+                        setting == CameraSetting.EV ||
+                            SettingsOptions.forSetting(setting).any {
+                                it.value == uiState.settings.value(setting)
+                            }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().testTag("settings_list"),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        if (!topMessage.isNullOrBlank()) {
+                            item {
+                                Text(
+                                    text = topMessage,
+                                    color = if (topError != null) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .testTag(if (topError != null) "settings_error" else "settings_message"),
+                                )
+                            }
                         }
-                        val visibleSettings = CameraSetting.entries.filter { setting ->
-                            setting == CameraSetting.EV ||
-                                SettingsOptions.forSetting(setting).any {
-                                    it.value == uiState.settings.value(setting)
-                                }
-                        }
+                        item { SectionHeader("Camera", "settings_section_camera") }
                         items(visibleSettings.size) { index ->
                             val setting = visibleSettings[index]
                             val current = uiState.settings.value(setting)
@@ -115,6 +149,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        item { SectionHeader("Solo capture", "settings_section_solo_capture") }
                         item {
                             PhotosPerShutterSetting(
                                 current = uiState.photosPerShutter,
@@ -128,24 +163,23 @@ fun SettingsScreen(
                                 onSelect = onSaveLocationChange,
                             )
                         }
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = onSyncTime,
-                            modifier = Modifier.fillMaxWidth().testTag("settings_sync_time"),
-                        ) {
-                            Text("Sync camera clock")
+                        item { SectionHeader("Camera actions", "settings_section_actions") }
+                        item {
+                            ActionRow(
+                                title = "Sync camera clock",
+                                supporting = "Set the camera clock from this phone",
+                                tag = "settings_sync_time",
+                                onClick = onSyncTime,
+                            )
                         }
-                        OutlinedButton(
-                            onClick = { showPowerConfirm = true },
-                            modifier = Modifier.fillMaxWidth().testTag("settings_power_off"),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = .6f)),
-                        ) {
-                            Text("Power off camera")
+                        item {
+                            ActionRow(
+                                title = "Power off camera",
+                                supporting = "Disconnect and turn off the camera",
+                                tag = "settings_power_off",
+                                destructive = true,
+                                onClick = { showPowerConfirm = true },
+                            )
                         }
                     }
                 }
@@ -174,17 +208,30 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SectionHeader(title: String, tag: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
+            .testTag(tag),
+    )
+}
+
+@Composable
 private fun SegmentedSetting(
     setting: CameraSetting,
     current: Int,
     onSelect: (Int) -> Unit,
 ) {
     val options = SettingsOptions.forSetting(setting)
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(
             text = setting.title(),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
@@ -209,11 +256,11 @@ private fun PhotosPerShutterSetting(
     onSelect: (Int) -> Unit,
 ) {
     val options = listOf(1, 3)
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(
             text = "Photos per shutter",
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
@@ -238,40 +285,62 @@ private fun SaveLocationSetting(
     error: String?,
     onSelect: (Boolean) -> Unit,
 ) {
-    val options = listOf(false to "Off", true to "On")
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(
-            text = "Save photo location",
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (value, label) ->
-                SegmentedButton(
-                    selected = current == value,
-                    onClick = { onSelect(value) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(if (value) "settings_save_location_on" else "settings_save_location_off"),
-                ) {
-                    Text(text = label, maxLines = 1)
-                }
+    ListItem(
+        headlineContent = {
+            Text(text = "Save photo location", style = MaterialTheme.typography.titleMedium)
+        },
+        supportingContent = {
+            if (error != null) {
+                Text(
+                    text = error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("settings_location_error"),
+                )
+            } else {
+                Text(
+                    text = "Add GPS location to saved photos",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
-        }
-        error?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .testTag("settings_location_error"),
-            )
-        }
-    }
+        },
+        trailingContent = {
+            Switch(checked = current, onCheckedChange = null)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = current, role = Role.Switch, onValueChange = onSelect)
+            .testTag("settings_save_location"),
+    )
 }
 
+@Composable
+private fun ActionRow(
+    title: String,
+    supporting: String,
+    tag: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        supportingContent = {
+            Text(text = supporting, style = MaterialTheme.typography.bodyMedium)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DropdownSetting(
     setting: CameraSetting,
@@ -281,29 +350,37 @@ private fun DropdownSetting(
     var expanded by remember { mutableStateOf(false) }
     val options = SettingsOptions.forSetting(setting)
     val currentLabel = options.firstOrNull { it.value == current }?.label ?: current.toString()
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(
-            text = setting.title(),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 4.dp),
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        OutlinedTextField(
+            value = currentLabel,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(setting.title()) },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+                .testTag("settings_${setting.name.lowercase()}"),
         )
-        Box {
-            Button(
-                onClick = { expanded = true },
-                modifier = Modifier.fillMaxWidth().testTag("settings_${setting.name.lowercase()}"),
-            ) {
-                Text(currentLabel)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            expanded = false
-                            onSelect(option.value)
-                        },
-                    )
-                }
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        expanded = false
+                        onSelect(option.value)
+                    },
+                )
             }
         }
     }
@@ -315,14 +392,14 @@ private fun EvSlider(
     onSelect: (Int) -> Unit,
 ) {
     var position by remember(current) { mutableIntStateOf(EvScale.positionOf(current)) }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = CameraSetting.EV.title(), style = MaterialTheme.typography.labelLarge)
-            Text(text = EvScale.labelAt(position), style = MaterialTheme.typography.bodyLarge)
+            Text(text = CameraSetting.EV.title(), style = MaterialTheme.typography.titleMedium)
+            Text(text = EvScale.labelAt(position), style = MaterialTheme.typography.bodyMedium)
         }
         Slider(
             value = position.toFloat(),

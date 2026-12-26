@@ -128,3 +128,12 @@ does not change the camera's read-back. The settings screen now hides any
 setting whose reported value is not in its known option list, so the broken
 bitrate row no longer shows a raw `2`; the camera firmware does not expose a
 usable bitrate control.
+
+## 2026-12-26 — Material 3 settings screen
+
+Settings now uses a Material 3 Scaffold/TopAppBar with back arrow, grouped
+sections (`Camera`, `Solo capture`, `Camera actions`), a switch row for Save
+photo location, exposed dropdowns, and clickable action rows for sync/power-off
+in place of fixed bottom buttons. Existing settings/preferences behavior and
+dark palette are unchanged. Covered by updated `SettingsScreenTest`; on-device
+visual check is still pending.

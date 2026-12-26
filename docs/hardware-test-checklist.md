@@ -38,12 +38,14 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Detach during recording: no saved corrupt file, recorder/AudioRecord released, app returns to gate.
 
 ## 6. Settings
-- [ ] Photo resolution, video resolution, and logo use single-choice segmented buttons; selection persists after leaving/re-entering.
-- [ ] White balance, filter, and bitrate use dropdown selectors; selection persists after leaving/re-entering.
+- [ ] Top bar shows `Settings` with a back arrow; sections are `Camera`, `Solo capture`, and `Camera actions`.
+- [ ] Photo resolution, video resolution, logo, and photos per shutter use single-choice segmented buttons; selection persists after leaving/re-entering.
+- [ ] White balance and filter use exposed Material dropdowns; selection persists after leaving/re-entering. Bitrate is hidden when the camera returns an unsupported value.
 - [ ] Exposure compensation is a 13-step slider; `0.0` sends protocol code `0`, and dragging writes once on release.
-- [ ] Each of the seven settings changes, persists after leaving/re-entering, and reads back.
+- [ ] Each supported setting changes, persists after leaving/re-entering, and reads back.
+- [ ] `Save photo location` uses a switch; enabling requests location permission when needed and the permission error appears inline.
 - [ ] Sync camera clock updates timestamps on the next photo/video.
-- [ ] `Power off camera` sits above the navigation bar; Cancel does nothing; confirm powers off and returns to the disconnected gate.
+- [ ] `Power off camera` is a scrollable action row; Cancel does nothing; confirm powers off and returns to the disconnected gate.
 
 ## 7. Power and detach
 - [ ] Power off powers down the camera and disconnects the app.
