@@ -13,6 +13,7 @@ class FakeCameraEngine(
     var failPhoto: Boolean = false,
     var failRead: Boolean = false,
     var failWrite: Boolean = false,
+    var failModel: Boolean = false,
     var settingValues: MutableMap<Int, Int> = mutableMapOf(3 to 4, 4 to 10, 7 to 0, 8 to 0, 9 to 0, 12 to 0, 17 to 0),
 ) : CameraEngine {
     val openedFds = mutableListOf<Int>()
@@ -34,7 +35,10 @@ class FakeCameraEngine(
         calls += "close"
     }
 
-    override fun model(handle: Long) = model
+    override fun model(handle: Long): String {
+        if (failModel) throw IOException("model failed")
+        return model
+    }
     override fun firmware(handle: Long) = firmware
     override fun protocolVersion(handle: Long) = protocol
 

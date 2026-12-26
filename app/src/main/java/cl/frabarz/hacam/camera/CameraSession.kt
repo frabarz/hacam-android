@@ -1,5 +1,6 @@
 package cl.frabarz.hacam.camera
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,8 +30,9 @@ class CameraSession(
 
     suspend fun connect(fd: Int): CameraInfo = withContext(dispatcher) {
         if (handle != 0L) disconnectInternal()
+        var opened = 0L
         try {
-            val opened = engine.open(fd)
+            opened = engine.open(fd)
             handle = opened
             val info = CameraInfo(
                 model = engine.model(opened),
@@ -42,7 +44,15 @@ class CameraSession(
             startKeepalive()
             info
         } catch (e: Exception) {
-            _state.value = CameraSessionState.Failed(e.message ?: "connect failed")
+            if (opened != 0L) {
+                handle = 0
+                runCatching { engine.close(opened) }
+            }
+            _state.value = if (e is CancellationException) {
+                CameraSessionState.Disconnected
+            } else {
+                CameraSessionState.Failed(e.message ?: "connect failed")
+            }
             throw e
         }
     }

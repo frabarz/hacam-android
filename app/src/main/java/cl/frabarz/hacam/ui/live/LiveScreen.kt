@@ -38,6 +38,7 @@ object LiveTestTags {
     const val LEVEL = "live_level"
     const val SETTINGS = "live_settings"
     const val THERMAL_WARNING = "live_thermal_warning"
+    const val RETRY_LIVE = "live_retry_live"
 }
 
 @Composable
@@ -180,6 +181,14 @@ private fun ConnectedContent(
                     .testTag(LiveTestTags.STATUS),
                 style = MaterialTheme.typography.labelLarge,
             )
+            if (!uiState.isLive) {
+                Button(
+                    onClick = onStartLive,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag(LiveTestTags.RETRY_LIVE),
+                ) { Text("Retry live") }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),

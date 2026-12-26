@@ -14,6 +14,7 @@ class VideoDecoder : FrameSink {
     private var pts = 0L
     private val info = MediaCodec.BufferInfo()
 
+    @Synchronized
     override fun configure(surface: Surface?, width: Int, height: Int) {
         close()
         this.surface = surface
@@ -22,6 +23,7 @@ class VideoDecoder : FrameSink {
         pts = 0L
     }
 
+    @Synchronized
     override fun feed(accessUnit: ByteArray) {
         val target = surface ?: return
         val c = codec ?: if (H264.isKeyFrame(accessUnit)) start(target) else return
@@ -62,6 +64,7 @@ class VideoDecoder : FrameSink {
         }
     }
 
+    @Synchronized
     override fun close() {
         codec?.let {
             runCatching { it.stop() }

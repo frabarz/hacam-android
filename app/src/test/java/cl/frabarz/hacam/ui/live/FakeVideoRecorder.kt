@@ -9,6 +9,7 @@ class FakeVideoRecorder : VideoRecorder {
     var height = 0
     var stopped = 0
     var closed = 0
+    var failStop = false
     val frames = mutableListOf<ByteArray>()
 
     override fun start(width: Int, height: Int) {
@@ -22,6 +23,7 @@ class FakeVideoRecorder : VideoRecorder {
 
     override fun stop() {
         stopped += 1
+        if (failStop) throw java.io.IOException("empty recording")
     }
 
     override fun close() {

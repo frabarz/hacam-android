@@ -289,4 +289,69 @@ class LiveViewModelTest {
         assertTrue(vm.state.value.thermalWarning)
         vm.stopLive()
     }
+
+    @Test fun `reconnect closes previous connection once after new session opens`() = runTest {
+        val engine = FakeCameraEngine()
+        val vm = viewModel(engine, this)
+        val first = FakeConnection(41)
+        val second = FakeConnection(42)
+        vm.connect(first)
+        vm.connect(second)
+        assertEquals(1, first.closes)
+        assertEquals(0, second.closes)
+        assertEquals(listOf(41, 42), engine.openedFds.takeLast(2))
+        vm.disconnect()
+        assertEquals(1, second.closes)
+    }
+
+    @Test fun `frame sink failure reports message and clears live state`() = runTest {
+        val engine = FakeCameraEngine(nextFrames = ArrayDeque(listOf(NativeFrame(byteArrayOf(1), 0, 9))))
+        val sink = FakeFrameSink().apply { throwOnFeed = true }
+        val vm = viewModel(engine, this, sink)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        assertTrue(!vm.state.value.isLive)
+        assertNotNull(vm.state.value.message)
+        vm.disconnect()
+    }
+
+    @Test fun `empty recording failure does not save video`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val media = FakeMediaSink()
+        val fakeRecorder = FakeVideoRecorder().apply { failStop = true }
+        val vm = viewModel(engine, this, mediaSink = media, recorderFactory = FakeVideoRecorderFactory(fakeRecorder))
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        vm.toggleRecording(true)
+        runCurrent()
+        vm.toggleRecording(true)
+        runCurrent()
+        assertNull(media.savedVideo)
+        assertNotNull(vm.state.value.message)
+        vm.stopLive()
+    }
+
+    @Test fun `shutdown during live closes session and connection once`() = runTest {
+        val engine = FakeCameraEngine()
+        val vm = viewModel(engine, this)
+        val connection = FakeConnection(42)
+        vm.connect(connection)
+        vm.startLive()
+        vm.shutdown()
+        assertTrue(engine.closedHandles.isNotEmpty())
+        assertEquals(1, connection.closes)
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
+    }
+
+    @Test fun `intentional disconnect does not report live failure`() = runTest {
+        val engine = FakeCameraEngine()
+        val vm = viewModel(engine, this)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        assertTrue(vm.state.value.isLive)
+        vm.disconnect()
+        runCurrent()
+        assertNull(vm.state.value.message)
+        assertTrue(!vm.state.value.isLive)
+    }
 }

@@ -96,4 +96,18 @@ class CameraSessionTest {
         assertEquals(listOf(7L), engine.closedHandles)
         assertEquals(CameraSessionState.Disconnected, session.state.value)
     }
+
+    @Test
+    fun `connect failure after open closes the native handle`() = runTest {
+        val engine = FakeCameraEngine(failModel = true)
+        val session = CameraSession(engine, backgroundScope, StandardTestDispatcher(testScheduler))
+        try {
+            session.connect(7)
+            throw AssertionError("expected connect to fail")
+        } catch (expected: java.io.IOException) {
+            // expected
+        }
+        assertEquals(listOf(7L), engine.closedHandles)
+        assertEquals(CameraSessionState.Failed("model failed"), session.state.value)
+    }
 }

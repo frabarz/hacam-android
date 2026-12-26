@@ -6,22 +6,25 @@ import androidx.lifecycle.viewModelScope
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.CameraSessionState
 import cl.frabarz.hacam.camera.CameraSetting
-import cl.frabarz.hacam.camera.VideoResolution
 import cl.frabarz.hacam.camera.LiveResolution
 import cl.frabarz.hacam.camera.PhotoOrientation
+import cl.frabarz.hacam.camera.ThermalStatus
+import cl.frabarz.hacam.camera.VideoResolution
+import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.NoOpMediaSink
-import cl.frabarz.hacam.camera.ThermalStatus
-import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.usb.CameraConnection
 import cl.frabarz.hacam.video.FrameSink
 import cl.frabarz.hacam.video.NoOpVideoRecorderFactory
 import cl.frabarz.hacam.video.VideoRecorder
 import cl.frabarz.hacam.video.VideoRecorderFactory
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +32,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 class LiveViewModel(
     private val session: CameraSession,
@@ -54,6 +59,7 @@ class LiveViewModel(
     @Volatile private var recorder: VideoRecorder? = null
     private var recordingFile: File? = null
     private var recordingTimer: Job? = null
+    @Volatile private var recordingResolution: VideoResolution? = null
 
     init {
         viewModelScope.launch {
@@ -93,21 +99,31 @@ class LiveViewModel(
             return
         }
         connectJob?.cancel()
-        cancelPreview()
-        closeConnection()
+        val previous = connection
         connection = newConnection
         _state.update { it.copy(connection = LiveConnectionState.CONNECTING, error = null) }
         connectJob = viewModelScope.launch {
             try {
+                cancelPreviewAndJoin()
                 session.connect(newConnection.fd)
+                previous?.let { runCatching { it.close() } }
+            } catch (e: CancellationException) {
+                previous?.let { runCatching { it.close() } }
+                throw e
             } catch (e: Exception) {
-                closeConnection()
-                _state.update {
-                    it.copy(
-                        connection = LiveConnectionState.ERROR,
-                        error = e.message ?: "Could not connect to camera",
-                        isLive = false,
-                    )
+                previous?.let { runCatching { it.close() } }
+                if (connection === newConnection) {
+                    connection = null
+                    runCatching { newConnection.close() }
+                    _state.update {
+                        it.copy(
+                            connection = LiveConnectionState.ERROR,
+                            error = e.message ?: "Could not connect to camera",
+                            isLive = false,
+                        )
+                    }
+                } else {
+                    runCatching { newConnection.close() }
                 }
             }
         }
@@ -126,6 +142,9 @@ class LiveViewModel(
                 _state.update {
                     it.copy(isSavingPhoto = false, lastSavedPhoto = name, message = "Saved $name")
                 }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(isSavingPhoto = false) }
+                throw e
             } catch (e: Exception) {
                 _state.update {
                     it.copy(isSavingPhoto = false, message = e.message ?: "Could not save photo")
@@ -152,9 +171,10 @@ class LiveViewModel(
         if (_state.value.isRecording || _state.value.isSavingPhoto) return
         var rec: VideoRecorder? = null
         var file: File? = null
+        var resolution: VideoResolution? = null
         try {
-            val videoResolution = VideoResolution.fromCode(session.readSetting(CameraSetting.VIDEO_RESOLUTION))
-            cancelPreview()
+            resolution = VideoResolution.fromCode(session.readSetting(CameraSetting.VIDEO_RESOLUTION))
+            cancelPreviewAndJoin()
             recordingTimer?.cancel()
             recordingTimer = null
             if (liveStarted) {
@@ -164,45 +184,60 @@ class LiveViewModel(
             session.startRecording()
             file = createRecordingFile()
             rec = recorderFactory.create(file)
-            rec.start(videoResolution.width, videoResolution.height)
+            rec.start(resolution.width, resolution.height)
             recorder = rec
             recordingFile = file
-            frameSink.configure(previewSurface, videoResolution.width, videoResolution.height)
+            recordingResolution = resolution
+            frameSink.configure(previewSurface, resolution.width, resolution.height)
             _state.update { it.copy(isRecording = true, recordingSeconds = 0, message = null) }
             launchPreviewLoop()
             startRecordingTimer()
         } catch (e: Exception) {
             runCatching { session.stopRecording() }
             runCatching { rec?.close() }
-            recorder = null
+            if (recorder === rec) recorder = null
             file?.delete()
-            recordingFile = null
-            _state.update { it.copy(isRecording = false, message = e.message ?: "Could not start recording") }
+            if (recordingFile === file) recordingFile = null
+            recordingResolution = null
+            _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
+            if (e is CancellationException) throw e
+            _state.update { it.copy(message = e.message ?: "Could not start recording") }
             if (_state.value.connection == LiveConnectionState.CONNECTED) startLive()
         }
     }
 
     private suspend fun stopRecordingInternal(save: Boolean) {
-        cancelPreview()
+        cancelPreviewAndJoin()
         recordingTimer?.cancel()
         recordingTimer = null
         val rec = recorder
         recorder = null
         val file = recordingFile
         recordingFile = null
+        recordingResolution = null
         runCatching { session.stopRecording() }
-        rec?.let {
-            runCatching { it.stop() }
-            runCatching { it.close() }
+        var finalized = rec == null
+        var failure: String? = null
+        if (rec != null) {
+            try {
+                rec.stop()
+                finalized = true
+            } catch (e: Exception) {
+                failure = e.message ?: "Recording failed"
+            } finally {
+                runCatching { rec.close() }
+            }
         }
         _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
-        if (save && file != null) {
+        if (save && file != null && finalized) {
             try {
                 val name = mediaSink.saveVideo(file)
                 _state.update { it.copy(message = "Saved $name") }
             } catch (e: Exception) {
                 _state.update { it.copy(message = e.message ?: "Could not save video") }
             }
+        } else if (save && failure != null) {
+            _state.update { it.copy(message = failure) }
         }
         file?.delete()
         if (_state.value.connection == LiveConnectionState.CONNECTED) {
@@ -230,6 +265,7 @@ class LiveViewModel(
         rec?.let { runCatching { it.close() } }
         recordingFile?.delete()
         recordingFile = null
+        recordingResolution = null
         _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
     }
 
@@ -238,19 +274,21 @@ class LiveViewModel(
         if (surface == null) {
             frameSink.close()
         } else if (liveStarted) {
-            val resolution = _state.value.liveResolution
-            frameSink.configure(surface, resolution.width, resolution.height)
+            val recordingRes = recordingResolution
+            val width = recordingRes?.width ?: _state.value.liveResolution.width
+            val height = recordingRes?.height ?: _state.value.liveResolution.height
+            frameSink.configure(surface, width, height)
         }
     }
 
     fun startLive(resolution: LiveResolution = _state.value.liveResolution) {
         if (_state.value.connection != LiveConnectionState.CONNECTED) return
         viewModelScope.launch {
-            previewJob?.cancel()
-            previewJob = null
+            cancelPreviewAndJoin()
             try {
                 session.startLive(resolution)
                 liveStarted = true
+                recordingResolution = null
                 framesInWindow = 0
                 windowStart = clock()
                 frameSink.configure(previewSurface, resolution.width, resolution.height)
@@ -258,6 +296,8 @@ class LiveViewModel(
                     it.copy(liveResolution = resolution, isLive = true, fps = 0)
                 }
                 launchPreviewLoop()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 reportLiveFailure(e)
             }
@@ -295,7 +335,7 @@ class LiveViewModel(
 
     fun powerOff() {
         viewModelScope.launch {
-            cancelPreview()
+            cancelPreviewAndJoin()
             val wasRecording = recorder != null
             discardRecording()
             if (wasRecording) runCatching { session.stopRecording() }
@@ -320,7 +360,7 @@ class LiveViewModel(
     fun disconnect() {
         connectJob?.cancel()
         viewModelScope.launch {
-            cancelPreview()
+            cancelPreviewAndJoin()
             val wasRecording = recorder != null
             discardRecording()
             if (wasRecording) runCatching { session.stopRecording() }
@@ -348,15 +388,39 @@ class LiveViewModel(
         _state.update { it.copy(error = null) }
     }
 
+    /** Synchronous teardown safe even when the ViewModel scope is being cancelled. */
     fun shutdown() {
-        disconnect()
+        connectJob?.cancel()
+        previewJob?.cancel()
+        previewJob = null
+        recordingTimer?.cancel()
+        recordingTimer = null
+        val wasRecording = recorder != null
+        discardRecording()
+        runBlocking {
+            withContext(NonCancellable) {
+                if (wasRecording) runCatching { session.stopRecording() }
+                runCatching { session.disconnect() }
+            }
+        }
+        runCatching { frameSink.close() }
+        closeConnection()
+        _state.update {
+            it.copy(
+                connection = LiveConnectionState.DISCONNECTED,
+                cameraInfo = null,
+                isLive = false,
+                fps = 0,
+                thermalWarning = false,
+            )
+        }
     }
 
     private suspend fun stopLiveInternal() {
-        previewJob?.cancel()
-        previewJob = null
+        cancelPreviewAndJoin()
         if (liveStarted) runCatching { session.stopLive() }
         liveStarted = false
+        recordingResolution = null
         frameSink.close()
         _state.update { it.copy(isLive = false, fps = 0) }
     }
@@ -367,6 +431,8 @@ class LiveViewModel(
             while (isActive) {
                 val frame = try {
                     session.nextFrame()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     reportLiveFailure(e)
                     break
@@ -375,11 +441,20 @@ class LiveViewModel(
                     idlePoll()
                     continue
                 }
-                frameSink.feed(frame.data)
+                try {
+                    frameSink.feed(frame.data)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    reportLiveFailure(e)
+                    break
+                }
                 val activeRecorder = recorder
                 if (activeRecorder != null) {
                     try {
                         activeRecorder.writeVideo(frame.data)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         reportLiveFailure(e)
                         break
@@ -413,15 +488,17 @@ class LiveViewModel(
         previewJob?.cancel()
         previewJob = null
         liveStarted = false
+        recordingResolution = null
         runCatching { frameSink.close() }
         _state.update {
             it.copy(isLive = false, fps = 0, message = e.message ?: "Live view failed")
         }
     }
 
-    private fun cancelPreview() {
-        previewJob?.cancel()
+    private suspend fun cancelPreviewAndJoin() {
+        val job = previewJob
         previewJob = null
+        job?.cancelAndJoin()
     }
 
     private fun closeConnection() {
@@ -431,9 +508,7 @@ class LiveViewModel(
     }
 
     override fun onCleared() {
-        cancelPreview()
-        discardRecording()
-        closeConnection()
+        shutdown()
         super.onCleared()
     }
 

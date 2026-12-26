@@ -31,6 +31,7 @@ class MediaMuxerVideoRecorder(private val output: File) : VideoRecorder {
     private val lock = Any()
     private val gate = RecordingGate()
     private val pendingAudio = ArrayDeque<AudioSample>()
+    private val timeline = AvTimeline()
 
     private data class AudioSample(val data: ByteArray, val ptsUs: Long, val flags: Int)
 
@@ -65,6 +66,7 @@ class MediaMuxerVideoRecorder(private val output: File) : VideoRecorder {
     private fun onAudioSample(data: ByteArray, ptsUs: Long, flags: Int) {
         synchronized(lock) {
             if (stopped || muxer == null) return
+            timeline.onAudio(ptsUs)
             if (!muxerStarted) {
                 pendingAudio.addLast(AudioSample(data, ptsUs, flags))
                 while (pendingAudio.size > MAX_PENDING_AUDIO) pendingAudio.removeFirst()
@@ -87,6 +89,7 @@ class MediaMuxerVideoRecorder(private val output: File) : VideoRecorder {
                 }
                 videoTrack = muxer!!.addTrack(format)
                 videoTrackAdded = true
+                timeline.startVideo()
             }
             if (!muxerStarted) startMuxerLocked()
             if (!muxerStarted) return
@@ -114,8 +117,9 @@ class MediaMuxerVideoRecorder(private val output: File) : VideoRecorder {
     private fun writeAudioLocked(sample: AudioSample) {
         val muxer = muxer ?: return
         if (!muxerStarted || sample.data.isEmpty()) return
+        val alignedPts = timeline.audioPts(sample.ptsUs) ?: return
         val info = MediaCodec.BufferInfo().apply {
-            set(0, sample.data.size, sample.ptsUs.coerceAtLeast(0), sample.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME)
+            set(0, sample.data.size, alignedPts, sample.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME)
         }
         muxer.writeSampleData(audioTrack, ByteBuffer.wrap(sample.data), info)
     }
