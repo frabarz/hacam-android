@@ -1,5 +1,10 @@
 # Third-party notices
 
+HaCam application code is licensed under GPL-3.0-or-later. The components
+below remain under their own licenses and are compatible with GPL-3.0-or-later.
+
+Copyright (C) 2026 HaCam contributors
+
 ## ha360
 
 The OpenGL 360° projection renderer, leveling math, and H.264 helper are adapted

@@ -149,6 +149,11 @@ $ nix build .#default # debug APK in ./result
 
 ## Credits and licences
 
+HaCam application code is licensed under GPL-3.0-or-later. The components
+below retain their own licenses.
+
+- HaCam application code: GPL-3.0-or-later. See [LICENSE](LICENSE).
+  Copyright (C) 2026 HaCam contributors.
 - `hacam-lib-rs`: forked from
   [timleg002/hacam-lib-rs](https://github.com/timleg002/hacam-lib-rs),
   dual-licensed Apache-2.0 OR BSD-2-Clause. Local Android changes are listed in
@@ -157,4 +162,3 @@ $ nix build .#default # debug APK in ./result
   [cyrinux/ha360](https://github.com/cyrinux/ha360), MIT. See
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - `nusb`: used by `hacam-lib-rs` under Apache-2.0 OR MIT.
-- HaCam application code has no licence file in this repository yet.
