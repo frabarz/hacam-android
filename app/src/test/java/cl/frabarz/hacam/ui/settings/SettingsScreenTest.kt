@@ -33,8 +33,10 @@ class SettingsScreenTest {
     private fun content(
         settings: CameraSettings = CameraSettings(),
         photosPerShutter: Int = 1,
+        saveLocation: Boolean = false,
         onSettingChange: (CameraSetting, Int) -> Unit = { _, _ -> },
         onPhotosPerShutterChange: (Int) -> Unit = {},
+        onSaveLocationChange: (Boolean) -> Unit = {},
         onSyncTime: () -> Unit = {},
         onPowerOff: () -> Unit = {},
     ) {
@@ -44,9 +46,11 @@ class SettingsScreenTest {
                     isLoading = false,
                     settings = settings,
                     photosPerShutter = photosPerShutter,
+                    saveLocation = saveLocation,
                 ),
                 onSettingChange = onSettingChange,
                 onPhotosPerShutterChange = onPhotosPerShutterChange,
+                onSaveLocationChange = onSaveLocationChange,
                 onSyncTime = onSyncTime,
                 onPowerOff = onPowerOff,
                 onBack = {},
@@ -103,6 +107,7 @@ class SettingsScreenTest {
                     changes += value
                     state = state.copy(photosPerShutter = value)
                 },
+                onSaveLocationChange = {},
                 onSyncTime = {},
                 onPowerOff = {},
                 onBack = {},
@@ -116,6 +121,39 @@ class SettingsScreenTest {
         assertEquals(listOf(3), changes)
         composeRule.onNodeWithTag("settings_photos_per_shutter_3").assertIsSelected()
         composeRule.onNodeWithTag("settings_photos_per_shutter_1").assertIsNotSelected()
+    }
+
+    @Test fun `save photo location row shows Off and On and fires callback`() {
+        val changes = mutableListOf<Boolean>()
+        var state by mutableStateOf(SettingsUiState(isLoading = false, saveLocation = false))
+        composeRule.setContent {
+            SettingsScreen(
+                uiState = state,
+                onSettingChange = { _, _ -> },
+                onPhotosPerShutterChange = {},
+                onSaveLocationChange = { value ->
+                    changes += value
+                    state = state.copy(saveLocation = value)
+                },
+                onSyncTime = {},
+                onPowerOff = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_save_location_on"))
+        composeRule.onNodeWithText("Save photo location").assertIsDisplayed()
+        composeRule.onNodeWithText("Off").assertIsDisplayed()
+        composeRule.onNodeWithText("On").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_save_location_off").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("settings_save_location_on").assertIsDisplayed().assertIsNotSelected()
+        composeRule.onNodeWithTag("settings_save_location_on").performClick()
+        assertEquals(listOf(true), changes)
+        composeRule.onNodeWithTag("settings_save_location_on").assertIsSelected()
+        composeRule.onNodeWithTag("settings_save_location_off").assertIsNotSelected()
+        composeRule.onNodeWithTag("settings_save_location_off").performClick()
+        assertEquals(listOf(true, false), changes)
+        composeRule.onNodeWithTag("settings_save_location_off").assertIsSelected()
+        composeRule.onNodeWithTag("settings_save_location_on").assertIsNotSelected()
     }
 
     @Test fun `sync button triggers callback`() {

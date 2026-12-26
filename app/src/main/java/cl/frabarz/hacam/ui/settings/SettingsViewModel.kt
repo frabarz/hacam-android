@@ -26,10 +26,24 @@ class SettingsViewModel(
                 _state.update { it.copy(photosPerShutter = value) }
             }
         }
+        viewModelScope.launch {
+            preferences.saveLocation.collect { enabled ->
+                _state.update { it.copy(saveLocation = enabled) }
+            }
+        }
     }
 
     fun setPhotosPerShutter(value: Int) {
         preferences.setPhotosPerShutter(value)
+    }
+
+    fun setSaveLocation(enabled: Boolean) {
+        preferences.setSaveLocation(enabled)
+        _state.update { it.copy(error = null) }
+    }
+
+    fun reportLocationPermissionDenied() {
+        _state.update { it.copy(error = "Location permission required") }
     }
 
     fun load() {

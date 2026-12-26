@@ -11,8 +11,11 @@ import cl.frabarz.hacam.camera.PhotoOrientation
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.camera.VideoResolution
 import cl.frabarz.hacam.gl.Projection
+import cl.frabarz.hacam.location.LocationSource
+import cl.frabarz.hacam.location.NoLocationSource
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.NoOpMediaSink
+import cl.frabarz.hacam.media.PhotoLocation
 import cl.frabarz.hacam.media.SavedMedia
 import cl.frabarz.hacam.prefs.CapturePreferences
 import cl.frabarz.hacam.prefs.InMemoryCapturePreferences
@@ -25,10 +28,13 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +45,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class LiveViewModel(
     private val session: CameraSession,
@@ -53,6 +60,8 @@ class LiveViewModel(
     private val countdownTick: suspend () -> Unit = { delay(1000) },
     private val capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
     private val noticeDelay: suspend () -> Unit = { delay(4000) },
+    private val locationSource: LocationSource = NoLocationSource,
+    private val locationWaitMs: Long = 5_000L,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LiveUiState())
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
@@ -70,6 +79,8 @@ class LiveViewModel(
     private var countdownJob: Job? = null
     private var captureJob: Job? = null
     private var noticeJob: Job? = null
+    private var locationFix: Deferred<PhotoLocation?>? = null
+    private var captureSaveLocation = false
     @Volatile private var recordingResolution: VideoResolution? = null
 
     init {
@@ -186,6 +197,7 @@ class LiveViewModel(
         if (current.connection != LiveConnectionState.CONNECTED ||
             current.isSavingPhoto || current.isRecording || current.countdown != null
         ) return
+        startLocationFixIfEnabled()
         if (current.timerSeconds > 0) {
             startCountdown(CaptureTarget.PHOTO) { capturePhotoInternal(orientation) }
             return
@@ -193,11 +205,51 @@ class LiveViewModel(
         capturePhotoInternal(orientation)
     }
 
+    private fun startLocationFixIfEnabled() {
+        cancelLocationFix()
+        captureSaveLocation = capturePreferences.saveLocation.value
+        if (!captureSaveLocation) return
+        val fix = viewModelScope.async(start = CoroutineStart.LAZY) {
+            locationSource.currentLocation()
+        }
+        locationFix = fix
+        fix.start()
+    }
+
+    private fun cancelLocationFix() {
+        locationFix?.cancel()
+        locationFix = null
+    }
+
+    private suspend fun awaitLocationFix(fix: Deferred<PhotoLocation?>?): PhotoLocation? {
+        if (fix == null) return null
+        val location = try {
+            when {
+                fix.isCompleted -> fix.await()
+                locationWaitMs <= 0L -> null
+                else -> withTimeoutOrNull(locationWaitMs) { fix.await() }
+            }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (e: Exception) {
+            null
+        }
+        if (location == null) fix.cancel()
+        return location
+    }
+
     private fun capturePhotoInternal(orientation: PhotoOrientation) {
         val current = _state.value
         if (current.connection != LiveConnectionState.CONNECTED ||
             current.isSavingPhoto || current.isRecording
-        ) return
+        ) {
+            cancelLocationFix()
+            captureSaveLocation = false
+            return
+        }
+        val saveLocation = captureSaveLocation
+        val pendingFix = if (saveLocation) locationFix else null
         val total = if (capturePreferences.photosPerShutter.value == 3) 3 else 1
         cancelNoticeDismiss()
         _state.update {
@@ -213,15 +265,26 @@ class LiveViewModel(
             try {
                 var lastName: String? = null
                 var lastSaved: SavedMedia? = null
+                var photoLocation: PhotoLocation? = null
+                var locationResolved = !saveLocation
                 for (index in 1..total) {
                     ensureActive()
                     _state.update { it.copy(photoSequenceIndex = index) }
                     val jpeg = session.takePhoto(orientation, liveStarted)
-                    val saved = mediaSink.savePhoto(jpeg)
+                    if (!locationResolved) {
+                        photoLocation = awaitLocationFix(pendingFix)
+                        locationResolved = true
+                    }
+                    val saved = mediaSink.savePhoto(jpeg, photoLocation)
                     lastName = saved.name
                     lastSaved = saved
                 }
-                val message = if (total == 1) "Saved $lastName" else "Saved $total photos"
+                val baseMessage = if (total == 1) "Saved $lastName" else "Saved $total photos"
+                val message = if (saveLocation && photoLocation == null) {
+                    "$baseMessage — no location"
+                } else {
+                    baseMessage
+                }
                 _state.update { it.copy(lastSavedPhoto = lastName) }
                 showNotice(message, lastSaved)
             } catch (e: CancellationException) {
@@ -231,6 +294,8 @@ class LiveViewModel(
             } finally {
                 if (captureJob === coroutineContext[Job]) {
                     captureJob = null
+                    cancelLocationFix()
+                    captureSaveLocation = false
                     _state.update {
                         it.copy(
                             isSavingPhoto = false,
@@ -249,6 +314,8 @@ class LiveViewModel(
         val job = captureJob
         captureJob = null
         job?.cancel()
+        cancelLocationFix()
+        captureSaveLocation = false
         _state.update {
             if (it.isSavingPhoto || it.photoSequenceIndex != 0 || it.photoSequenceTotal != 0) {
                 it.copy(isSavingPhoto = false, photoSequenceIndex = 0, photoSequenceTotal = 0)
@@ -304,6 +371,8 @@ class LiveViewModel(
     private fun cancelCountdownInternal() {
         countdownJob?.cancel()
         countdownJob = null
+        cancelLocationFix()
+        captureSaveLocation = false
         _state.update { it.copy(countdown = null) }
     }
 

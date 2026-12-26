@@ -3,6 +3,8 @@ package cl.frabarz.hacam.di
 import android.content.Context
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.RustCameraEngine
+import cl.frabarz.hacam.location.AndroidLocationSource
+import cl.frabarz.hacam.location.LocationSource
 import cl.frabarz.hacam.media.AndroidMediaSink
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.prefs.CapturePreferences
@@ -24,6 +26,7 @@ interface AppContainer {
     val videoRecorderFactory: VideoRecorderFactory
     val createRecordingFile: () -> File
     val capturePreferences: CapturePreferences
+    val locationSource: LocationSource
 }
 
 interface AppContainerProvider {
@@ -45,4 +48,6 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
     override val capturePreferences: CapturePreferences =
         SharedCapturePreferences(context.applicationContext)
+    override val locationSource: LocationSource =
+        AndroidLocationSource(context.applicationContext)
 }

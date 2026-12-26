@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
             recorderFactory = container.videoRecorderFactory,
             createRecordingFile = container.createRecordingFile,
             capturePreferences = container.capturePreferences,
+            locationSource = container.locationSource,
         )
     }
 
@@ -104,11 +105,42 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                         val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
+                        val locationPermission = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestMultiplePermissions(),
+                        ) { grants ->
+                            val fine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
+                            val coarse = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                            if (fine || coarse) {
+                                settingsViewModel.setSaveLocation(true)
+                            } else {
+                                settingsViewModel.reportLocationPermissionDenied()
+                            }
+                        }
                         LaunchedEffect(Unit) { settingsViewModel.load() }
                         SettingsScreen(
                             uiState = settingsState,
                             onSettingChange = settingsViewModel::update,
                             onPhotosPerShutterChange = settingsViewModel::setPhotosPerShutter,
+                            onSaveLocationChange = { enabled ->
+                                when {
+                                    !enabled -> settingsViewModel.setSaveLocation(false)
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    ) == PackageManager.PERMISSION_GRANTED ||
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        ) == PackageManager.PERMISSION_GRANTED ->
+                                        settingsViewModel.setSaveLocation(true)
+                                    else -> locationPermission.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        ),
+                                    )
+                                }
+                            },
                             onSyncTime = settingsViewModel::syncTime,
                             onPowerOff = {
                                 showSettings = false

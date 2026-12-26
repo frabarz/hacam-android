@@ -3,6 +3,8 @@ package cl.frabarz.hacam.ui.live
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import cl.frabarz.hacam.camera.CameraSession
+import cl.frabarz.hacam.location.LocationSource
+import cl.frabarz.hacam.location.NoLocationSource
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.NoOpMediaSink
 import cl.frabarz.hacam.prefs.CapturePreferences
@@ -23,6 +25,7 @@ class LiveViewModelFactory(
     private val recorderFactory: VideoRecorderFactory = NoOpVideoRecorderFactory,
     private val createRecordingFile: () -> File = { File("recording.mp4") },
     private val capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
+    private val locationSource: LocationSource = NoLocationSource,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -35,6 +38,7 @@ class LiveViewModelFactory(
             recorderFactory,
             createRecordingFile,
             capturePreferences = capturePreferences,
+            locationSource = locationSource,
         ) as T
     }
 }

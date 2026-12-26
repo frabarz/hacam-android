@@ -51,6 +51,7 @@ fun SettingsScreen(
     uiState: SettingsUiState,
     onSettingChange: (CameraSetting, Int) -> Unit,
     onPhotosPerShutterChange: (Int) -> Unit,
+    onSaveLocationChange: (Boolean) -> Unit,
     onSyncTime: () -> Unit,
     onPowerOff: () -> Unit,
     onBack: () -> Unit,
@@ -110,6 +111,12 @@ fun SettingsScreen(
                             PhotosPerShutterSetting(
                                 current = uiState.photosPerShutter,
                                 onSelect = onPhotosPerShutterChange,
+                            )
+                        }
+                        item {
+                            SaveLocationSetting(
+                                current = uiState.saveLocation,
+                                onSelect = onSaveLocationChange,
                             )
                         }
                     }
@@ -210,6 +217,35 @@ private fun PhotosPerShutterSetting(
                         .testTag("settings_photos_per_shutter_$option"),
                 ) {
                     Text(text = option.toString(), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SaveLocationSetting(
+    current: Boolean,
+    onSelect: (Boolean) -> Unit,
+) {
+    val options = listOf(false to "Off", true to "On")
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(
+            text = "Save photo location",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = current == value,
+                    onClick = { onSelect(value) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(if (value) "settings_save_location_on" else "settings_save_location_off"),
+                ) {
+                    Text(text = label, maxLines = 1)
                 }
             }
         }

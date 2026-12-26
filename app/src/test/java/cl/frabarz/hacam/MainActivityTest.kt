@@ -1,10 +1,13 @@
 package cl.frabarz.hacam
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -37,5 +40,17 @@ class MainActivityTest {
             0,
         )
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, info.screenOrientation)
+    }
+
+    @Test
+    fun `manifest declares fine and coarse location permissions`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS,
+        )
+        val permissions = info.requestedPermissions?.toList().orEmpty()
+        assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in permissions)
+        assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in permissions)
     }
 }

@@ -8,6 +8,8 @@ import cl.frabarz.hacam.camera.PhotoOrientation
 import android.net.Uri
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
+import cl.frabarz.hacam.location.LocationSource
+import cl.frabarz.hacam.location.NoLocationSource
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.PhotoLocation
 import cl.frabarz.hacam.media.SavedMedia
@@ -62,6 +64,8 @@ class LiveViewModelTest {
         sessionFactory: ((CoroutineDispatcher) -> CameraSession)? = null,
         capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
         noticeDelay: suspend () -> Unit = { kotlinx.coroutines.delay(4000) },
+        locationSource: LocationSource = NoLocationSource,
+        locationWaitMs: Long = 5_000L,
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
         val cameraSession = sessionFactory?.invoke(dispatcher) ?: session(engine, testScope, dispatcher)
@@ -77,6 +81,8 @@ class LiveViewModelTest {
             countdownTick = countdownTick,
             capturePreferences = capturePreferences,
             noticeDelay = noticeDelay,
+            locationSource = locationSource,
+            locationWaitMs = locationWaitMs,
         )
     }
 
@@ -863,5 +869,228 @@ class LiveViewModelTest {
         assertEquals(Uri.parse("content://hacam/photo_3.jpg"), saved?.uri)
         assertEquals("image/jpeg", saved?.mimeType)
         assertEquals("HaCam_photo_3.jpg", vm.state.value.lastSavedPhoto)
+    }
+
+    @Test fun `location off does not request fix and passes null`() = runTest {
+        val locationSource = FakeLocationSource(location = PhotoLocation(48.8566, 2.3522))
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialLocation = false),
+            locationSource = locationSource,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(0, locationSource.calls)
+        assertEquals(listOf<PhotoLocation?>(null), media.savedLocations)
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertTrue(vm.state.value.message?.contains("no location") == false)
+        assertTrue(!vm.state.value.isSavingPhoto)
+    }
+
+    @Test fun `location on passes fix and reuses one fix for three shots`() = runTest {
+        val fix = PhotoLocation(48.8566, 2.3522)
+        val locationSource = FakeLocationSource(location = fix)
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialPhotos = 3, initialLocation = true),
+            locationSource = locationSource,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(1, locationSource.calls)
+        assertEquals(listOf<PhotoLocation?>(fix, fix, fix), media.savedLocations)
+        assertEquals("Saved 3 photos", vm.state.value.message)
+        assertTrue(!vm.state.value.isSavingPhoto)
+    }
+
+    @Test fun `location request starts at shutter tap before countdown ends`() = runTest {
+        val locationSource = FakeLocationSource(suspendForever = true)
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            countdownTick = { tick.receive() },
+            capturePreferences = InMemoryCapturePreferences(initialLocation = true),
+            locationSource = locationSource,
+        )
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.cycleTimer()
+        assertEquals(10, vm.state.value.timerSeconds)
+        vm.capturePhoto()
+        assertEquals(1, locationSource.calls)
+        assertNotNull(vm.state.value.countdown)
+        assertEquals(CaptureTarget.PHOTO, vm.state.value.countdown?.target)
+        assertTrue(media.savedPhotos.isEmpty())
+        vm.cancelCountdown()
+        assertNull(vm.state.value.countdown)
+        runCurrent()
+        assertEquals(1, locationSource.cancellations)
+    }
+
+    @Test fun `missing location saves with suffix and clears request`() = runTest {
+        val locationSource = FakeLocationSource(suspendForever = true)
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialLocation = true),
+            locationSource = locationSource,
+            locationWaitMs = 0L,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        runCurrent()
+        assertEquals(1, locationSource.calls)
+        assertEquals(1, locationSource.cancellations)
+        assertEquals(listOf<PhotoLocation?>(null), media.savedLocations)
+        val message = vm.state.value.message
+        assertNotNull(message)
+        assertTrue(message!!.endsWith(" — no location"))
+        assertTrue(!vm.state.value.isSavingPhoto)
+    }
+
+    @Test fun `cancel countdown cancels location request`() = runTest {
+        val locationSource = FakeLocationSource(suspendForever = true)
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = media,
+            countdownTick = { tick.receive() },
+            capturePreferences = InMemoryCapturePreferences(initialLocation = true),
+            locationSource = locationSource,
+        )
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.countdown)
+        assertEquals(1, locationSource.calls)
+        vm.cancelCountdown()
+        assertNull(vm.state.value.countdown)
+        runCurrent()
+        assertEquals(1, locationSource.cancellations)
+        tick.send(Unit)
+        runCurrent()
+        assertTrue(engine.photoCalls.isEmpty())
+        assertTrue(media.savedPhotos.isEmpty())
+    }
+
+    @Test fun `disconnect during countdown cancels location request`() = runTest {
+        val locationSource = FakeLocationSource(suspendForever = true)
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = media,
+            countdownTick = { tick.receive() },
+            capturePreferences = InMemoryCapturePreferences(initialLocation = true),
+            locationSource = locationSource,
+        )
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.countdown)
+        assertEquals(1, locationSource.calls)
+        vm.disconnect()
+        assertNull(vm.state.value.countdown)
+        assertEquals(0, vm.state.value.timerSeconds)
+        runCurrent()
+        assertEquals(1, locationSource.cancellations)
+        tick.send(Unit)
+        runCurrent()
+        assertTrue(engine.photoCalls.isEmpty())
+        assertTrue(media.savedPhotos.isEmpty())
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
+    }
+
+    @Test fun `one fix timing out is not awaited again`() = runTest {
+        val locationSource = FakeLocationSource(suspendForever = true)
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialPhotos = 3, initialLocation = true),
+            locationSource = locationSource,
+            locationWaitMs = 0L,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        runCurrent()
+        assertEquals(1, locationSource.calls)
+        assertEquals(listOf<PhotoLocation?>(null, null, null), media.savedLocations)
+        assertEquals("Saved 3 photos — no location", vm.state.value.message)
+        assertTrue(!vm.state.value.isSavingPhoto)
+    }
+
+    @Test fun `slow location fix is awaited before first save`() = runTest {
+        val gate = CompletableDeferred<PhotoLocation>()
+        val fix = PhotoLocation(40.4168, -3.7038)
+        var calls = 0
+        val locationSource = object : LocationSource {
+            override suspend fun currentLocation(): PhotoLocation? {
+                calls += 1
+                return gate.await()
+            }
+        }
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialLocation = true),
+            locationSource = locationSource,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(1, calls)
+        assertTrue(vm.state.value.isSavingPhoto)
+        assertTrue(media.savedPhotos.isEmpty())
+        gate.complete(fix)
+        runCurrent()
+        assertEquals(listOf<PhotoLocation?>(fix), media.savedLocations)
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertTrue(!vm.state.value.isSavingPhoto)
+    }
+
+    @Test fun `location wait times out after locationWaitMs`() = runTest {
+        val locationSource = FakeLocationSource(suspendForever = true)
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialLocation = true),
+            locationSource = locationSource,
+            locationWaitMs = 5_000L,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertTrue(vm.state.value.isSavingPhoto)
+        assertTrue(media.savedPhotos.isEmpty())
+        advanceTimeBy(4_999L)
+        runCurrent()
+        assertTrue(media.savedPhotos.isEmpty())
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(1, locationSource.calls)
+        assertEquals(1, locationSource.cancellations)
+        assertEquals(listOf<PhotoLocation?>(null), media.savedLocations)
+        assertTrue(vm.state.value.message?.endsWith(" — no location") == true)
+        assertTrue(!vm.state.value.isSavingPhoto)
     }
 }
