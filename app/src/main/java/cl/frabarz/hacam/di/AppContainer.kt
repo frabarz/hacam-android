@@ -5,6 +5,8 @@ import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.RustCameraEngine
 import cl.frabarz.hacam.media.AndroidMediaSink
 import cl.frabarz.hacam.media.MediaSink
+import cl.frabarz.hacam.prefs.CapturePreferences
+import cl.frabarz.hacam.prefs.SharedCapturePreferences
 import cl.frabarz.hacam.video.MediaMuxerVideoRecorder
 import cl.frabarz.hacam.video.VideoRecorderFactory
 import java.io.File
@@ -21,6 +23,7 @@ interface AppContainer {
     val mediaSink: MediaSink
     val videoRecorderFactory: VideoRecorderFactory
     val createRecordingFile: () -> File
+    val capturePreferences: CapturePreferences
 }
 
 interface AppContainerProvider {
@@ -40,4 +43,6 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val createRecordingFile: () -> File = {
         File(context.applicationContext.cacheDir, "recording-${System.currentTimeMillis()}.mp4")
     }
+    override val capturePreferences: CapturePreferences =
+        SharedCapturePreferences(context.applicationContext)
 }
