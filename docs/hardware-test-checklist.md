@@ -38,7 +38,8 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Detach during recording: no saved corrupt file, recorder/AudioRecord released, app returns to gate.
 
 ## 6. Settings
-- [ ] Radio groups display all options for photo resolution, video resolution, white balance, filter, bitrate, and logo; selecting an option persists after leaving/re-entering.
+- [ ] Photo resolution, video resolution, and logo use single-choice segmented buttons; selection persists after leaving/re-entering.
+- [ ] White balance, filter, and bitrate use dropdown selectors; selection persists after leaving/re-entering.
 - [ ] Exposure compensation is a 13-step slider; `0.0` sends protocol code `0`, and dragging writes once on release.
 - [ ] Each of the seven settings changes, persists after leaving/re-entering, and reads back.
 - [ ] Sync camera clock updates timestamps on the next photo/video.

@@ -43,39 +43,31 @@ class SettingsScreenTest {
         }
     }
 
-    @Test fun `loaded state shows radio groups for short lists and bottom actions`() {
+    @Test fun `short option settings use segmented buttons and bottom actions remain`() {
         content()
         composeRule.onNodeWithTag("settings_photo_resolution_4").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("settings_video_resolution_10").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_logo_0"))
+        composeRule.onNodeWithTag("settings_logo_0").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("settings_sync_time").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_power_off").assertIsDisplayed()
     }
 
-    @Test fun `selecting a radio option triggers callback`() {
+    @Test fun `selecting a segmented option triggers callback`() {
         var changed: Pair<CameraSetting, Int>? = null
         content(onSettingChange = { setting, value -> changed = setting to value })
         composeRule.onNodeWithTag("settings_photo_resolution_3").performClick()
         assertEquals(CameraSetting.PHOTO_RESOLUTION to 3, changed)
-        composeRule.onNodeWithTag("settings_photo_resolution").assertDoesNotExist()
     }
 
-    @Test fun `all non-EV settings expose radio options instead of a dropdown`() {
-        content()
-        for (setting in CameraSetting.entries.filter { it != CameraSetting.EV }) {
-            val tag = "settings_${setting.name.lowercase()}_" + optionValue(setting)
-            composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag(tag))
-            composeRule.onNodeWithTag(tag).assertIsDisplayed()
-        }
-    }
-
-    private fun optionValue(setting: CameraSetting): Int = when (setting) {
-        CameraSetting.PHOTO_RESOLUTION -> 3
-        CameraSetting.VIDEO_RESOLUTION -> 9
-        CameraSetting.WHITE_BALANCE -> 4
-        CameraSetting.FILTER -> 8
-        CameraSetting.BITRATE -> 16
-        CameraSetting.LOGO -> 1
-        CameraSetting.EV -> 0
+    @Test fun `longer option settings keep a dropdown selector`() {
+        var changed: Pair<CameraSetting, Int>? = null
+        content(onSettingChange = { setting, value -> changed = setting to value })
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_bitrate"))
+        composeRule.onNodeWithTag("settings_bitrate_16").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_bitrate").performClick()
+        composeRule.onNodeWithText("High").performClick()
+        assertEquals(CameraSetting.BITRATE to 16, changed)
     }
 
     @Test fun `EV slider shows the current value and writes the mapped protocol code`() {
