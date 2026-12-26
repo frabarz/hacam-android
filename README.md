@@ -28,9 +28,10 @@ watermark, and 16 KB-page devices. [Hardware notes](docs/hardware-notes.md)
 record the results so far and the [hardware checklist](docs/hardware-test-checklist.md)
 lists the remaining checks.
 
-The release build currently uses the debug signing key. That is fine for
-installing a build you made yourself; create a proper release key before
-distributing an APK.
+Local release builds use the debug signing key unless the `HACAM_*` signing
+variables are set. GitHub Releases are built and signed by the Release workflow;
+see [docs/releasing.md](docs/releasing.md) for release-key setup, tagging, and
+verification.
 
 ## Features
 
@@ -144,6 +145,8 @@ $ nix build .#default # debug APK in ./result
   firmware behavior.
 - [Hardware test checklist](docs/hardware-test-checklist.md): manual checks to
   run with a phone and CV60.
+- [Releasing HaCam](docs/releasing.md): release key setup, GitHub secrets,
+  tagging, APK verification, and F-Droid follow-up.
 - [Third-party notices](THIRD_PARTY_NOTICES.md): licences and attribution for
   adapted code.
 
