@@ -26,13 +26,13 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 
 ## 4. Photo
 - [ ] Shutter while live captures a full-resolution JPEG (not a preview snapshot).
-- [ ] File appears in `Pictures/HaCam`; 5376x2688 or 3840x1920 per setting.
+- [ ] File appears in `DCIM/HaCam` as `IMG_yyyyMMdd_HHmmss_SSS.jpg`; 5376x2688 or 3840x1920 per setting.
 - [ ] JPEG has GPano XMP and opens as 360° in a viewer.
 - [ ] Orientation matches display rotation; live view resumes.
 
 ## 5. Video
 - [ ] First record asks for microphone permission; denial does not start.
-- [ ] 10-second recording saves MP4 in `Movies/HaCam` with audio.
+- [ ] 10-second recording saves MP4 in `DCIM/HaCam` as `VID_yyyyMMdd_HHmmss.mp4` with audio.
 - [ ] Audio/video are in sync and duration/frame count are consistent.
 - [ ] Stop and record again immediately; live resumes at live resolution.
 - [ ] Detach during recording: no saved corrupt file, recorder/AudioRecord released, app returns to gate.
@@ -69,7 +69,7 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Photo with 3s, 10s, and 20s timers shows a descending countdown overlay and captures one photo when it reaches zero.
 - [ ] Record with 3s, 10s, and 20s timers shows a descending countdown and starts recording (with the REC clock starting at 0) when it reaches zero.
 - [ ] `Cancel` during a photo or record countdown closes the overlay and neither captures a photo nor starts recording; shutter/Record/Settings stay reachable afterwards.
-- [ ] Settings `Photos per shutter` = `3`: one shutter press shows `Photo 1 of 3` → `Photo 2 of 3` → `Photo 3 of 3`, saves 3 distinct JPEGs in `Pictures/HaCam`, and shows `Saved 3 photos`; `1` saves a single JPEG with `Saved <name>`.
+- [ ] Settings `Photos per shutter` = `3`: one shutter press shows `Photo 1 of 3` → `Photo 2 of 3` → `Photo 3 of 3`, saves 3 distinct JPEGs in `DCIM/HaCam`, and shows `Saved 3 photos`; `1` saves a single JPEG with `Saved <name>`.
 - [ ] After a photo or video save, the save banner appears with `View`; tapping `View` opens the file in an external viewer via `ACTION_VIEW` with read permission.
 - [ ] On a device with no handler for the saved file type, tapping `View` shows `No app can open this file` and the app does not crash.
 - [ ] Saved photo/video banner auto-dismisses after about 4 seconds (while saving, the shutter shows a progress spinner; the sequence row shows `Photo n of 3` for multi-shot).

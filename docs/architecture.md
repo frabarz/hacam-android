@@ -63,11 +63,11 @@ app is independent of the engine.
   equirectangular viewer).
 - **Photo**: `take_picture_and_get` in Rust → JPEG bytes → `PhotoMetadata.writeGps`
   if a location is available → `PhotoSphere.tag` adds GPano XMP if 2:1 →
-  MediaStore `Pictures/HaCam` (returns `SavedMedia`).
+  MediaStore `DCIM/HaCam` (returns `SavedMedia`).
 - **Video**: read `VIDEO_RESOLUTION` setting (9=1920x960, 10=1280x640), stop
   live stream, `start_recording`, record frames through `RecordingGate` (wait
   for SPS/PPS + IDR), mux with `AudioRecorder` AAC → MediaStore
-  `Movies/HaCam`.
+  `DCIM/HaCam`.
 - **Settings**: read/write individual Rust `SettingType` values; clock sync
   reads all settings, replaces date/time with local time, writes back. The
   Material 3 settings screen groups rows under `Camera`, `Solo capture`, and

@@ -24,11 +24,11 @@ object Gallery {
         } else {
             geotagged
         }
-        val name = "HaCam_${timestamp()}.jpg"
+        val name = photoFileName()
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/HaCam")
+            put(MediaStore.Images.Media.RELATIVE_PATH, relativePath())
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
@@ -45,11 +45,11 @@ object Gallery {
     }
 
     fun saveVideo(context: Context, file: File): SavedMedia {
-        val name = "HaCam_${timestamp()}.mp4"
+        val name = videoFileName()
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/HaCam")
+            put(MediaStore.Video.Media.RELATIVE_PATH, relativePath())
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
@@ -66,5 +66,11 @@ object Gallery {
         return SavedMedia(name, uri, "video/mp4")
     }
 
-    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+    internal fun photoFileName(time: Date = Date()): String =
+        "IMG_${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(time)}.jpg"
+
+    internal fun videoFileName(time: Date = Date()): String =
+        "VID_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(time)}.mp4"
+
+    internal fun relativePath(): String = "${Environment.DIRECTORY_DCIM}/HaCam"
 }

@@ -12,8 +12,8 @@ MediaCodec/MediaMuxer/MediaStore, and the OpenGL 360° viewer.
 - Live 360° view at 1280x640, 1920x960, and experimental 4K (3840x1920).
 - 360°, little planet, crystal ball, and flat projections; drag/pinch/leveling.
 - Full-resolution photo capture (not preview snapshots), saved to
-  `Pictures/HaCam` with GPano XMP metadata.
-- H.264 + phone-microphone AAC recording to `Movies/HaCam`.
+  `DCIM/HaCam` with GPano XMP metadata.
+- H.264 + phone-microphone AAC recording to `DCIM/HaCam`.
 - Camera settings (photo/video resolution, EV, white balance, filter, bitrate,
   logo) and camera clock sync.
 - Thermal warning, power-off, and detach/recording cleanup.

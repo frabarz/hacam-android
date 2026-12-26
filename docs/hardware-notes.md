@@ -146,3 +146,12 @@ capture watermark (the stock app labels the concept "Watermarks"), so it is not
 expected to change the live preview. An A/B photo comparison was not completed
 because the camera stalled during that capture probe; verify the watermark on a
 saved photo/video when convenient. The setting is now a Material switch row.
+
+## 2026-12-26 — standard camera filenames and DCIM location
+
+MediaStore saves now follow standard camera conventions: photos are
+`DCIM/HaCam/IMG_yyyyMMdd_HHmmss_SSS.jpg` and videos are
+`DCIM/HaCam/VID_yyyyMMdd_HHmmss.mp4`. Milliseconds remain on photos so a
+three-shot sequence cannot collide. Existing GPS EXIF/GPano metadata and
+MediaStore `IS_PENDING` handling are unchanged; `GalleryTest` covers names and
+path.
