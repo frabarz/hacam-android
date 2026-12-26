@@ -13,15 +13,16 @@ import java.util.Locale
 
 /** Writes photos and videos through MediaStore (no storage permission needed on API 29+). */
 object Gallery {
-    fun savePhoto(context: Context, jpeg: ByteArray): String {
+    fun savePhoto(context: Context, jpeg: ByteArray, location: PhotoLocation? = null): SavedMedia {
+        val geotagged = if (location != null) PhotoMetadata.writeGps(jpeg, location) else jpeg
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options)
+        BitmapFactory.decodeByteArray(geotagged, 0, geotagged.size, options)
         val width = options.outWidth
         val height = options.outHeight
         val bytes = if (width > 0 && height > 0 && width == height * 2) {
-            PhotoSphere.tag(jpeg, width, height)
+            PhotoSphere.tag(geotagged, width, height)
         } else {
-            jpeg
+            geotagged
         }
         val name = "HaCam_${timestamp()}.jpg"
         val values = ContentValues().apply {
@@ -40,10 +41,10 @@ object Gallery {
             runCatching { resolver.delete(uri, null, null) }
             throw if (e is IOException) e else IOException(e.message, e)
         }
-        return name
+        return SavedMedia(name, uri, "image/jpeg")
     }
 
-    fun saveVideo(context: Context, file: File): String {
+    fun saveVideo(context: Context, file: File): SavedMedia {
         val name = "HaCam_${timestamp()}.mp4"
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, name)
@@ -62,8 +63,8 @@ object Gallery {
             runCatching { resolver.delete(uri, null, null) }
             throw if (e is IOException) e else IOException(e.message, e)
         }
-        return name
+        return SavedMedia(name, uri, "video/mp4")
     }
 
-    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 }

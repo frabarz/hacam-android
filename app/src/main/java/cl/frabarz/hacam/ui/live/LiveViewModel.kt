@@ -138,7 +138,7 @@ class LiveViewModel(
         viewModelScope.launch {
             try {
                 val jpeg = session.takePhoto(orientation, liveStarted)
-                val name = mediaSink.savePhoto(jpeg)
+                val name = mediaSink.savePhoto(jpeg).name
                 _state.update {
                     it.copy(isSavingPhoto = false, lastSavedPhoto = name, message = "Saved $name")
                 }
@@ -231,7 +231,7 @@ class LiveViewModel(
         _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
         if (save && file != null && finalized) {
             try {
-                val name = mediaSink.saveVideo(file)
+                val name = mediaSink.saveVideo(file).name
                 _state.update { it.copy(message = "Saved $name") }
             } catch (e: Exception) {
                 _state.update { it.copy(message = e.message ?: "Could not save video") }
