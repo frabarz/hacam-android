@@ -137,3 +137,12 @@ photo location, exposed dropdowns, and clickable action rows for sync/power-off
 in place of fixed bottom buttons. Existing settings/preferences behavior and
 dark palette are unchanged. Covered by updated `SettingsScreenTest`; on-device
 visual check is still pending.
+
+## 2026-12-26 — Huawei logo setting
+
+`logo_type` (setting code 17) reads and writes correctly on the camera
+(`0` = none, `1` = Huawei logo) and persists across reads. The value is likely a
+capture watermark (the stock app labels the concept "Watermarks"), so it is not
+expected to change the live preview. An A/B photo comparison was not completed
+because the camera stalled during that capture probe; verify the watermark on a
+saved photo/video when convenient. The setting is now a Material switch row.

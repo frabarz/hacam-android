@@ -20,9 +20,10 @@ and location behavior.
   - **Solo capture**: photos per shutter, save photo location.
   - **Camera actions**: sync camera clock, power off camera.
 - Use controls appropriate to each setting:
-  - Single-choice segmented buttons for 2–3 options: photo resolution, video
-    resolution, logo, photos per shutter.
-  - Material `Switch` in a row for the boolean `Save photo location`.
+  - Single-choice segmented buttons for short option sets: photo resolution,
+    video resolution, photos per shutter.
+  - Material `Switch` rows for booleans: `Huawei logo` watermark and
+    `Save photo location`.
   - Slider for exposure compensation.
   - `ExposedDropdownMenuBox` for longer lists: white balance, filter, and
     supported bitrate.
@@ -75,8 +76,7 @@ and location behavior.
 │  [ Auto                         ▾ ] │  exposed dropdown
 │  Filter                             │
 │  [ None                         ▾ ] │
-│  Logo                               │
-│  [ None ][ Huawei logo ]            │
+│  Huawei logo               [switch] │  row + switch
 │                                     │
 │ Solo capture                        │  section header
 │  Photos per shutter                 │

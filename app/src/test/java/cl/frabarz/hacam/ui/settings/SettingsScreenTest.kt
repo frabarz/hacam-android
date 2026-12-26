@@ -114,10 +114,40 @@ class SettingsScreenTest {
 
     @Test fun `unsupported camera value hides its setting row instead of showing a raw number`() {
         content(settings = CameraSettings(bitrate = 2))
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_logo_0"))
-        composeRule.onNodeWithTag("settings_logo_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_logo"))
+        composeRule.onNodeWithTag("settings_logo").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_bitrate").assertDoesNotExist()
         composeRule.onNodeWithText("2").assertDoesNotExist()
+    }
+
+    @Test fun `huawei logo uses a switch and fires callback`() {
+        val changes = mutableListOf<Int>()
+        var state by mutableStateOf(SettingsUiState(isLoading = false))
+        composeRule.setContent {
+            SettingsScreen(
+                uiState = state,
+                onSettingChange = { setting, value ->
+                    if (setting == CameraSetting.LOGO) {
+                        changes += value
+                        state = state.copy(settings = state.settings.copy(logo = value))
+                    }
+                },
+                onPhotosPerShutterChange = {},
+                onSaveLocationChange = {},
+                onSyncTime = {},
+                onPowerOff = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_logo"))
+        composeRule.onNodeWithText("Huawei logo").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_logo").assertIsOff()
+        composeRule.onNodeWithTag("settings_logo").performClick()
+        assertEquals(listOf(1), changes)
+        composeRule.onNodeWithTag("settings_logo").assertIsOn()
+        composeRule.onNodeWithTag("settings_logo").performClick()
+        assertEquals(listOf(1, 0), changes)
+        composeRule.onNodeWithTag("settings_logo").assertIsOff()
     }
 
     @Test fun `longer option settings keep a dropdown selector`() {

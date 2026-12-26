@@ -137,6 +137,15 @@ fun SettingsScreen(
                                     current = current,
                                     onSelect = { value -> onSettingChange(setting, value) },
                                 )
+                                setting == CameraSetting.LOGO -> SwitchSettingRow(
+                                    title = "Huawei logo",
+                                    supporting = "Add the Huawei logo watermark to photos and videos",
+                                    checked = current == 1,
+                                    tag = "settings_logo",
+                                    onCheckedChange = { enabled ->
+                                        onSettingChange(setting, if (enabled) 1 else 0)
+                                    },
+                                )
                                 options.size <= 3 -> SegmentedSetting(
                                     setting = setting,
                                     current = current,
@@ -285,32 +294,54 @@ private fun SaveLocationSetting(
     error: String?,
     onSelect: (Boolean) -> Unit,
 ) {
+    SwitchSettingRow(
+        title = "Save photo location",
+        supporting = error ?: "Add GPS location to saved photos",
+        checked = current,
+        tag = "settings_save_location",
+        supportingError = error != null,
+        supportingTag = if (error != null) "settings_location_error" else null,
+        onCheckedChange = onSelect,
+    )
+}
+
+@Composable
+private fun SwitchSettingRow(
+    title: String,
+    supporting: String,
+    checked: Boolean,
+    tag: String,
+    onCheckedChange: (Boolean) -> Unit,
+    supportingError: Boolean = false,
+    supportingTag: String? = null,
+) {
     ListItem(
         headlineContent = {
-            Text(text = "Save photo location", style = MaterialTheme.typography.titleMedium)
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
         },
         supportingContent = {
-            if (error != null) {
-                Text(
-                    text = error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.testTag("settings_location_error"),
-                )
-            } else {
-                Text(
-                    text = "Add GPS location to saved photos",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            Text(
+                text = supporting,
+                color = if (supportingError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = if (supportingTag != null) {
+                    Modifier.testTag(supportingTag)
+                } else {
+                    Modifier
+                },
+            )
         },
         trailingContent = {
-            Switch(checked = current, onCheckedChange = null)
+            Switch(checked = checked, onCheckedChange = null)
         },
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = current, role = Role.Switch, onValueChange = onSelect)
-            .testTag("settings_save_location"),
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .testTag(tag),
     )
 }
 
