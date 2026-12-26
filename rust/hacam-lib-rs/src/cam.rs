@@ -899,6 +899,27 @@ impl HaCam {
         Ok(None)
     }
 
+    /// Returns the camera model string reported at the start of GET_CAMERA_INFO.
+    pub async fn get_camera_model(&mut self) -> CamResult<Option<String>> {
+        let data = self
+            .send_custom_read_command(
+                &consts::usb::GET_CAMERA_INFO,
+                StatusByteAction::Evaluate,
+                consts::DEFAULT_TRANSFER_TIMEOUT,
+            )
+            .await?;
+        if data.len() < 2 {
+            return Err(CamError::InvalidLength { expected: 2, received: data.len() });
+        }
+        let end = data.len().min(97);
+        let str_buf = data[1..end]
+            .iter()
+            .take_while(|&&b| b != 0)
+            .copied()
+            .collect::<Vec<_>>();
+        Ok(Some(String::from_utf8_lossy(&str_buf).into_owned()))
+    }
+
     /// Returns the "SCSI" version of the camera.
     pub async fn get_scsi_version(&mut self) -> CamResult<Option<String>> {
         let data = self

@@ -56,6 +56,12 @@ android {
         compose = true
     }
 
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir(layout.buildDirectory.dir("generated/jniLibs"))
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -143,4 +149,29 @@ androidComponents {
         }
         unitTest.enable = false
     }
+}
+
+
+val rustJniOut = layout.buildDirectory.dir("generated/jniLibs")
+val cargoBuildJni by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Builds the Rust camera JNI library for arm64-v8a"
+    workingDir(rootProject.file("rust"))
+    inputs.dir(rootProject.file("rust/hacam-lib-rs/src"))
+    inputs.dir(rootProject.file("rust/hacam-jni/src"))
+    inputs.files(
+        rootProject.file("rust/Cargo.toml"),
+        rootProject.file("rust/Cargo.lock"),
+        rootProject.file("rust/hacam-lib-rs/Cargo.toml"),
+        rootProject.file("rust/hacam-jni/Cargo.toml"),
+    )
+    outputs.dir(rustJniOut)
+    commandLine(
+        "cargo", "ndk", "-t", "arm64-v8a",
+        "-o", rustJniOut.get().asFile.absolutePath,
+        "build", "-p", "hacam-jni", "--release",
+    )
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(cargoBuildJni)
 }

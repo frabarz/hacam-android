@@ -67,8 +67,7 @@
             jdk17
             gradle_8
             git
-            rustc
-            cargo
+            rustup
             cargo-ndk
             binutils
             androidSdk.androidsdk
@@ -80,6 +79,11 @@
             export ANDROID_SDK_ROOT=$ANDROID_HOME
             export ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | head -n1)
             export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
+            export RUSTUP_HOME=''${RUSTUP_HOME:-$HOME/.rustup}
+            if ! rustup toolchain list 2>/dev/null | grep -q '^1.95.0'; then
+              rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
+            fi
+            rustup default 1.95.0 >/dev/null 2>&1 || true
             export PATH=$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH
 
             cat <<'EOF'
@@ -152,7 +156,7 @@
         assert pkgs.gradle_8.version == wrapperGradleVersion;
         pkgs.stdenvNoCC.mkDerivation {
           inherit name src;
-          nativeBuildInputs = [ pkgs.jdk17 pkgs.gradle_8 pkgs.rustc pkgs.cargo pkgs.cargo-ndk pkgs.binutils androidSdk.androidsdk ]
+          nativeBuildInputs = [ pkgs.jdk17 pkgs.gradle_8 pkgs.rustup pkgs.cargo-ndk pkgs.binutils androidSdk.androidsdk ]
             ++ nixpkgs.lib.optional robolectric robolectricRuntimes;
           dontConfigure = true;
           dontFix = true;
@@ -163,6 +167,9 @@
             export ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | head -n1)
             export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
             export CARGO_HOME=$TMPDIR/cargo-home
+            export RUSTUP_HOME=$TMPDIR/rustup
+            rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
+            rustup default 1.95.0
             export HOME=$TMPDIR/home
             export ANDROID_PREFS_ROOT=$HOME/.android
             export GRADLE_USER_HOME=$TMPDIR/gradle-home
