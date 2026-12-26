@@ -732,6 +732,112 @@ class LiveViewModelTest {
         assertNull(vm.state.value.lastSaved)
     }
 
+    @Test fun `disconnect clears saved notice and reconnect shows no stale view`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertNotNull(vm.state.value.lastSaved)
+        vm.disconnect()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+        vm.connect(FakeConnection(43))
+        assertEquals(LiveConnectionState.CONNECTED, vm.state.value.connection)
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+        gate.send(Unit)
+        runCurrent()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `session disconnect clears saved notice`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        var cameraSession: CameraSession? = null
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = { gate.receive() },
+            sessionFactory = { dispatcher ->
+                CameraSession(engine, backgroundScope, dispatcher).also { cameraSession = it }
+            },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertNotNull(vm.state.value.lastSaved)
+        cameraSession!!.disconnect()
+        runCurrent()
+        assertEquals(LiveConnectionState.DISCONNECTED, vm.state.value.connection)
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `session failure clears saved notice`() = runTest {
+        var now = 0L
+        val engine = FakeCameraEngine(
+            photo = byteArrayOf(1),
+            failKeepalive = true,
+        )
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = { gate.receive() },
+            sessionFactory = { dispatcher ->
+                CameraSession(engine, backgroundScope, dispatcher, clock = { now })
+            },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertNotNull(vm.state.value.lastSaved)
+        now = 1_000L
+        repeat(3) {
+            advanceTimeBy(100)
+            runCurrent()
+        }
+        assertEquals(LiveConnectionState.ERROR, vm.state.value.connection)
+        assertNotNull(vm.state.value.error)
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `disconnect clears error notice after failed save`() = runTest {
+        val media = FakeMediaSink().apply { throwOnPhoto = true }
+        val vm = viewModel(FakeCameraEngine(photo = byteArrayOf(1)), this, mediaSink = media)
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals("save failed", vm.state.value.message)
+        vm.disconnect()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+        vm.connect(FakeConnection(43))
+        assertEquals(LiveConnectionState.CONNECTED, vm.state.value.connection)
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `reconnect clears old permission denied notice`() = runTest {
+        val vm = viewModel(FakeCameraEngine(), this)
+        vm.onPermissionDenied()
+        assertEquals("USB permission denied", vm.state.value.message)
+        vm.connect(FakeConnection(42))
+        assertEquals(LiveConnectionState.CONNECTED, vm.state.value.connection)
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
     @Test fun `new capture cancels previous dismissal so old gate cannot clear new notice`() = runTest {
         val gates = mutableListOf<Channel<Unit>>()
         val vm = viewModel(

@@ -92,22 +92,25 @@ class LiveViewModel(
                         if (current.connection == LiveConnectionState.CONNECTED || current.connection == LiveConnectionState.CONNECTING) {
                             cancelPhotoCapture()
                             resetCaptureTimer()
-                            cancelNoticeDismiss()
+                            clearNotice()
                             _state.update {
                                 it.copy(connection = LiveConnectionState.DISCONNECTED, cameraInfo = null, isLive = false)
                             }
                         }
                     }
-                    is CameraSessionState.Connected -> _state.update {
-                        it.copy(connection = LiveConnectionState.CONNECTED, cameraInfo = sessionState.info, error = null)
+                    is CameraSessionState.Connected -> {
+                        clearNotice()
+                        _state.update {
+                            it.copy(connection = LiveConnectionState.CONNECTED, cameraInfo = sessionState.info, error = null)
+                        }
                     }
                     is CameraSessionState.Failed -> {
                         val current = _state.value
                         if (current.connection == LiveConnectionState.CONNECTED || current.connection == LiveConnectionState.CONNECTING) {
                             cancelPhotoCapture()
                             resetCaptureTimer()
-                            cancelNoticeDismiss()
                         }
+                        clearNotice()
                         _state.update {
                             it.copy(connection = LiveConnectionState.ERROR, error = sessionState.message, isLive = false)
                         }
@@ -569,7 +572,7 @@ class LiveViewModel(
     fun powerOff() {
         cancelPhotoCapture()
         resetCaptureTimer()
-        cancelNoticeDismiss()
+        clearNotice()
         viewModelScope.launch {
             cancelPreviewAndJoin()
             val wasRecording = recorder != null
@@ -598,7 +601,7 @@ class LiveViewModel(
         connectJob?.cancel()
         cancelPhotoCapture()
         resetCaptureTimer()
-        cancelNoticeDismiss()
+        clearNotice()
         viewModelScope.launch {
             cancelPreviewAndJoin()
             val wasRecording = recorder != null
@@ -615,6 +618,8 @@ class LiveViewModel(
                     isLive = false,
                     fps = 0,
                     thermalWarning = false,
+                    message = null,
+                    lastSaved = null,
                 )
             }
         }
@@ -666,7 +671,7 @@ class LiveViewModel(
         recordingTimer = null
         cancelPhotoCapture()
         resetCaptureTimer()
-        cancelNoticeDismiss()
+        clearNotice()
         val wasRecording = recorder != null
         discardRecording()
         runBlocking {
