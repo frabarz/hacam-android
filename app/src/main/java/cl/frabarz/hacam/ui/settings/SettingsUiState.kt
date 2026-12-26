@@ -5,6 +5,7 @@ import cl.frabarz.hacam.camera.CameraSettings
 data class SettingsUiState(
     val isLoading: Boolean = true,
     val settings: CameraSettings = CameraSettings(),
+    val photosPerShutter: Int = 1,
     val error: String? = null,
     val message: String? = null,
 )

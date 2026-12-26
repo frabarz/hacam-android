@@ -11,10 +11,12 @@ class FakeMediaSink : MediaSink {
     var savedPhoto: ByteArray? = null
     var savedVideo: File? = null
     var throwOnPhoto = false
+    var beforeSave: suspend () -> Unit = {}
     val savedPhotos = mutableListOf<ByteArray>()
     val savedLocations = mutableListOf<PhotoLocation?>()
 
     override suspend fun savePhoto(jpeg: ByteArray, location: PhotoLocation?): SavedMedia {
+        beforeSave()
         if (throwOnPhoto) throw IOException("save failed")
         savedPhoto = jpeg
         savedPhotos += jpeg

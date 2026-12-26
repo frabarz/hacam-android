@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
             mediaSink = container.mediaSink,
             recorderFactory = container.videoRecorderFactory,
             createRecordingFile = container.createRecordingFile,
+            capturePreferences = container.capturePreferences,
         )
     }
 
@@ -95,13 +96,17 @@ class MainActivity : ComponentActivity() {
                     var showSettings by rememberSaveable { mutableStateOf(false) }
                     if (showSettings) {
                         val settingsViewModel: SettingsViewModel = viewModel(
-                            factory = SettingsViewModelFactory(container.cameraSession),
+                            factory = SettingsViewModelFactory(
+                                container.cameraSession,
+                                container.capturePreferences,
+                            ),
                         )
                         val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
                         LaunchedEffect(Unit) { settingsViewModel.load() }
                         SettingsScreen(
                             uiState = settingsState,
                             onSettingChange = settingsViewModel::update,
+                            onPhotosPerShutterChange = settingsViewModel::setPhotosPerShutter,
                             onSyncTime = settingsViewModel::syncTime,
                             onPowerOff = {
                                 showSettings = false

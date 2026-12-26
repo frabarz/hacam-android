@@ -3,6 +3,7 @@ package cl.frabarz.hacam.ui.settings
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.CameraSetting
 import cl.frabarz.hacam.camera.FakeCameraEngine
+import cl.frabarz.hacam.prefs.InMemoryCapturePreferences
 import cl.frabarz.hacam.util.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -29,7 +30,7 @@ class SettingsViewModelTest {
 
     @Test fun `load reads each setting into state`() = runTest {
         val engine = connectedEngine()
-        val vm = SettingsViewModel(session(engine, this))
+        val vm = SettingsViewModel(session(engine, this), InMemoryCapturePreferences())
         vm.load()
         val s = vm.state.value
         assertTrue(!s.isLoading)
@@ -44,7 +45,7 @@ class SettingsViewModelTest {
 
     @Test fun `update writes changed setting and updates state`() = runTest {
         val engine = connectedEngine()
-        val vm = SettingsViewModel(session(engine, this))
+        val vm = SettingsViewModel(session(engine, this), InMemoryCapturePreferences())
         vm.load()
         vm.update(CameraSetting.FILTER, 3)
         assertTrue(engine.calls.contains("writeSetting:9=3"))
@@ -53,7 +54,7 @@ class SettingsViewModelTest {
 
     @Test fun `update failure keeps old value and sets error`() = runTest {
         val engine = connectedEngine()
-        val vm = SettingsViewModel(session(engine, this))
+        val vm = SettingsViewModel(session(engine, this), InMemoryCapturePreferences())
         vm.load()
         engine.failWrite = true
         vm.update(CameraSetting.FILTER, 3)
@@ -63,16 +64,28 @@ class SettingsViewModelTest {
 
     @Test fun `syncTime calls engine syncDateTime`() = runTest {
         val engine = connectedEngine()
-        val vm = SettingsViewModel(session(engine, this))
+        val vm = SettingsViewModel(session(engine, this), InMemoryCapturePreferences())
         vm.syncTime()
         assertTrue(engine.calls.contains("syncDateTime"))
         assertNotNull(vm.state.value.message)
     }
 
+    @Test fun `photos per shutter updates preference and state`() = runTest {
+        val prefs = InMemoryCapturePreferences()
+        val vm = SettingsViewModel(session(connectedEngine(), this), prefs)
+        assertEquals(1, vm.state.value.photosPerShutter)
+        vm.setPhotosPerShutter(3)
+        assertEquals(3, prefs.photosPerShutter.value)
+        assertEquals(3, vm.state.value.photosPerShutter)
+        vm.setPhotosPerShutter(1)
+        assertEquals(1, prefs.photosPerShutter.value)
+        assertEquals(1, vm.state.value.photosPerShutter)
+    }
+
     @Test fun `load failure sets error and loading false`() = runTest {
         val engine = connectedEngine()
         engine.failRead = true
-        val vm = SettingsViewModel(session(engine, this))
+        val vm = SettingsViewModel(session(engine, this), InMemoryCapturePreferences())
         vm.load()
         assertTrue(!vm.state.value.isLoading)
         assertNotNull(vm.state.value.error)

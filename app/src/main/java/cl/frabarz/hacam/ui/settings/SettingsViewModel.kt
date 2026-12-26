@@ -6,15 +6,31 @@ import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.CameraSetting
 import cl.frabarz.hacam.camera.CameraSettings
 import cl.frabarz.hacam.camera.with
+import cl.frabarz.hacam.prefs.CapturePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class SettingsViewModel(private val session: CameraSession) : ViewModel() {
+class SettingsViewModel(
+    private val session: CameraSession,
+    private val preferences: CapturePreferences,
+) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            preferences.photosPerShutter.collect { value ->
+                _state.update { it.copy(photosPerShutter = value) }
+            }
+        }
+    }
+
+    fun setPhotosPerShutter(value: Int) {
+        preferences.setPhotosPerShutter(value)
+    }
 
     fun load() {
         viewModelScope.launch {

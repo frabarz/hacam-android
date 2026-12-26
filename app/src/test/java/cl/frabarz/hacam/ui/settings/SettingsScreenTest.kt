@@ -1,7 +1,11 @@
 package cl.frabarz.hacam.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -28,14 +32,21 @@ class SettingsScreenTest {
 
     private fun content(
         settings: CameraSettings = CameraSettings(),
+        photosPerShutter: Int = 1,
         onSettingChange: (CameraSetting, Int) -> Unit = { _, _ -> },
+        onPhotosPerShutterChange: (Int) -> Unit = {},
         onSyncTime: () -> Unit = {},
         onPowerOff: () -> Unit = {},
     ) {
         composeRule.setContent {
             SettingsScreen(
-                uiState = SettingsUiState(isLoading = false, settings = settings),
+                uiState = SettingsUiState(
+                    isLoading = false,
+                    settings = settings,
+                    photosPerShutter = photosPerShutter,
+                ),
                 onSettingChange = onSettingChange,
+                onPhotosPerShutterChange = onPhotosPerShutterChange,
                 onSyncTime = onSyncTime,
                 onPowerOff = onPowerOff,
                 onBack = {},
@@ -79,6 +90,32 @@ class SettingsScreenTest {
             setProgress(0f)
         }
         assertEquals(CameraSetting.EV to 1, changed)
+    }
+
+    @Test fun `photos per shutter row follows selection and fires callback`() {
+        val changes = mutableListOf<Int>()
+        var state by mutableStateOf(SettingsUiState(isLoading = false, photosPerShutter = 1))
+        composeRule.setContent {
+            SettingsScreen(
+                uiState = state,
+                onSettingChange = { _, _ -> },
+                onPhotosPerShutterChange = { value ->
+                    changes += value
+                    state = state.copy(photosPerShutter = value)
+                },
+                onSyncTime = {},
+                onPowerOff = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_photos_per_shutter_1"))
+        composeRule.onNodeWithText("Photos per shutter").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_photos_per_shutter_1").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("settings_photos_per_shutter_3").assertIsDisplayed().assertIsNotSelected()
+        composeRule.onNodeWithTag("settings_photos_per_shutter_3").performClick()
+        assertEquals(listOf(3), changes)
+        composeRule.onNodeWithTag("settings_photos_per_shutter_3").assertIsSelected()
+        composeRule.onNodeWithTag("settings_photos_per_shutter_1").assertIsNotSelected()
     }
 
     @Test fun `sync button triggers callback`() {

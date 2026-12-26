@@ -62,6 +62,7 @@ object LiveTestTags {
     const val ERROR = "live_error"
     const val RETRY = "live_retry"
     const val RECORDING_STATUS = "live_recording_status"
+    const val SEQUENCE_STATUS = "live_sequence_status"
     const val SHUTTER = "live_shutter"
     const val SHUTTER_DISC = "live_shutter_disc"
     const val SHUTTER_PROGRESS = "live_shutter_progress"
@@ -256,6 +257,12 @@ private fun ConnectedContent(
                 }
             }
             if (uiState.thermalWarning) ThermalWarning()
+            if (uiState.isSavingPhoto && uiState.photoSequenceTotal > 1) {
+                SequenceStatus(
+                    index = uiState.photoSequenceIndex,
+                    total = uiState.photoSequenceTotal,
+                )
+            }
         }
 
         if (!uiState.isLive) {
@@ -344,6 +351,27 @@ private fun CountdownOverlay(
         ) {
             Text(text = "Cancel", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
+    }
+}
+
+@Composable
+private fun SequenceStatus(index: Int, total: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .background(Color(0xCC080B10))
+            .testTag(LiveTestTags.SEQUENCE_STATUS)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Photo $index of $total",
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+        )
     }
 }
 

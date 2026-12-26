@@ -50,6 +50,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     uiState: SettingsUiState,
     onSettingChange: (CameraSetting, Int) -> Unit,
+    onPhotosPerShutterChange: (Int) -> Unit,
     onSyncTime: () -> Unit,
     onPowerOff: () -> Unit,
     onBack: () -> Unit,
@@ -104,6 +105,12 @@ fun SettingsScreen(
                                     onSelect = { value -> onSettingChange(setting, value) },
                                 )
                             }
+                        }
+                        item {
+                            PhotosPerShutterSetting(
+                                current = uiState.photosPerShutter,
+                                onSelect = onPhotosPerShutterChange,
+                            )
                         }
                     }
                     Column(
@@ -174,6 +181,35 @@ private fun SegmentedSetting(
                         .testTag("settings_${setting.name.lowercase()}_${option.value}"),
                 ) {
                     Text(text = option.label, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotosPerShutterSetting(
+    current: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val options = listOf(1, 3)
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(
+            text = "Photos per shutter",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = current == option,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_photos_per_shutter_$option"),
+                ) {
+                    Text(text = option.toString(), maxLines = 1)
                 }
             }
         }

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.NoOpMediaSink
+import cl.frabarz.hacam.prefs.CapturePreferences
+import cl.frabarz.hacam.prefs.InMemoryCapturePreferences
 import cl.frabarz.hacam.video.NoOpVideoRecorderFactory
 import cl.frabarz.hacam.video.VideoRecorderFactory
 import java.io.File
@@ -20,10 +22,19 @@ class LiveViewModelFactory(
     private val mediaSink: MediaSink = NoOpMediaSink,
     private val recorderFactory: VideoRecorderFactory = NoOpVideoRecorderFactory,
     private val createRecordingFile: () -> File = { File("recording.mp4") },
+    private val capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(LiveViewModel::class.java)) { "Unknown ViewModel: ${modelClass.name}" }
-        return LiveViewModel(session, frameSink, frameDispatcher, mediaSink, recorderFactory, createRecordingFile) as T
+        return LiveViewModel(
+            session,
+            frameSink,
+            frameDispatcher,
+            mediaSink,
+            recorderFactory,
+            createRecordingFile,
+            capturePreferences = capturePreferences,
+        ) as T
     }
 }

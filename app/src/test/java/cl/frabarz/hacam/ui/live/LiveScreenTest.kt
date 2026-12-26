@@ -69,6 +69,8 @@ class LiveScreenTest {
         thermalWarning: Boolean = false,
         timerSeconds: Int = 0,
         countdown: CaptureCountdown? = null,
+        photoSequenceIndex: Int = 0,
+        photoSequenceTotal: Int = 0,
     ) = LiveUiState(
         connection = LiveConnectionState.CONNECTED,
         isLive = isLive,
@@ -80,6 +82,8 @@ class LiveScreenTest {
         thermal = if (thermalWarning) ThermalStatus.WARM else ThermalStatus.OK,
         timerSeconds = timerSeconds,
         countdown = countdown,
+        photoSequenceIndex = photoSequenceIndex,
+        photoSequenceTotal = photoSequenceTotal,
     )
 
     @Test fun `disconnected state shows connect action`() {
@@ -171,6 +175,17 @@ class LiveScreenTest {
         composeRule.onNodeWithTag(LiveTestTags.SETTINGS).assertIsNotEnabled()
         composeRule.onNodeWithTag(LiveTestTags.RECORD).assertIsNotEnabled()
         composeRule.onNodeWithTag(LiveTestTags.SHUTTER_PROGRESS).assertIsDisplayed()
+    }
+
+    @Test fun `multi-shot saving shows sequence status`() {
+        content(connected(isSavingPhoto = true, photoSequenceIndex = 2, photoSequenceTotal = 3))
+        composeRule.onNodeWithTag(LiveTestTags.SEQUENCE_STATUS).assertIsDisplayed()
+        composeRule.onNodeWithText("Photo 2 of 3").assertIsDisplayed()
+    }
+
+    @Test fun `single photo saving shows no sequence status`() {
+        content(connected(isSavingPhoto = true, photoSequenceIndex = 1, photoSequenceTotal = 1))
+        composeRule.onNodeWithTag(LiveTestTags.SEQUENCE_STATUS).assertDoesNotExist()
     }
 
     @Test fun `thermal warning appears only when active`() {

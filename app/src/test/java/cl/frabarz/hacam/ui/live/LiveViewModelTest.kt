@@ -11,6 +11,8 @@ import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.PhotoLocation
 import cl.frabarz.hacam.media.SavedMedia
+import cl.frabarz.hacam.prefs.CapturePreferences
+import cl.frabarz.hacam.prefs.InMemoryCapturePreferences
 import cl.frabarz.hacam.usb.CameraConnection
 import cl.frabarz.hacam.video.VideoRecorderFactory
 import java.io.File
@@ -58,6 +60,7 @@ class LiveViewModelTest {
         recorderFactory: VideoRecorderFactory = FakeVideoRecorderFactory(),
         countdownTick: suspend () -> Unit = { kotlinx.coroutines.delay(1000) },
         sessionFactory: ((CoroutineDispatcher) -> CameraSession)? = null,
+        capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
         val cameraSession = sessionFactory?.invoke(dispatcher) ?: session(engine, testScope, dispatcher)
@@ -71,6 +74,7 @@ class LiveViewModelTest {
             idlePoll = { awaitCancellation() },
             recordingTick = { awaitCancellation() },
             countdownTick = countdownTick,
+            capturePreferences = capturePreferences,
         )
     }
 
@@ -167,10 +171,74 @@ class LiveViewModelTest {
         vm.capturePhoto(PhotoOrientation.Deg90)
         assertEquals(listOf(Triple(3, true, 7L)), engine.photoCalls)
         assertArrayEquals(engine.photo, media.savedPhoto)
-        assertTrue(vm.state.value.message!!.contains("Saved"))
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
         assertEquals("HaCam_photo.jpg", vm.state.value.lastSavedPhoto)
         assertTrue(!vm.state.value.isSavingPhoto)
         vm.stopLive()
+    }
+
+    @Test fun `three-shot sequence saves three photos sequentially`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(0xff.toByte(), 0xd8.toByte()))
+        val media = FakeMediaSink()
+        val prefs = InMemoryCapturePreferences(initialPhotos = 3)
+        val recordedIndices = mutableListOf<Int>()
+        lateinit var vm: LiveViewModel
+        engine.onTakePhoto = { _ -> recordedIndices += vm.state.value.photoSequenceIndex }
+        vm = viewModel(engine, this, mediaSink = media, capturePreferences = prefs)
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(3, engine.photoCalls.size)
+        assertEquals(3, media.savedPhotos.size)
+        assertEquals("Saved 3 photos", vm.state.value.message)
+        assertEquals(0, vm.state.value.photoSequenceIndex)
+        assertEquals(0, vm.state.value.photoSequenceTotal)
+        assertTrue(!vm.state.value.isSavingPhoto)
+        assertEquals(listOf(1, 2, 3), recordedIndices)
+    }
+
+    @Test fun `failure on second shot stops sequence and reports error`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1, 2, 3))
+        engine.failPhotoAtCall = 2
+        val media = FakeMediaSink()
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialPhotos = 3),
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(1, media.savedPhotos.size)
+        assertTrue(!vm.state.value.isSavingPhoto)
+        assertNotNull(vm.state.value.message)
+        assertEquals(2, engine.photoCalls.size)
+        assertEquals(0, vm.state.value.photoSequenceIndex)
+        assertEquals(0, vm.state.value.photoSequenceTotal)
+    }
+
+    @Test fun `disconnect during in-flight save clears busy and sequence state`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val media = FakeMediaSink()
+        val gate = CompletableDeferred<Unit>()
+        media.beforeSave = { gate.await() }
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialPhotos = 3),
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertTrue(vm.state.value.isSavingPhoto)
+        assertEquals(3, vm.state.value.photoSequenceTotal)
+        vm.disconnect()
+        assertTrue(media.savedPhotos.isEmpty())
+        assertTrue(!vm.state.value.isSavingPhoto)
+        assertEquals(0, vm.state.value.photoSequenceTotal)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(media.savedPhotos.isEmpty())
+        assertEquals(0, vm.state.value.photoSequenceTotal)
     }
 
     @Test fun `capturePhoto without live uses false flag`() = runTest {

@@ -11,6 +11,8 @@ class FakeCameraEngine(
     var failOpen: Boolean = false,
     var failNextFrame: Boolean = false,
     var failPhoto: Boolean = false,
+    var failPhotoAtCall: Int? = null,
+    var onTakePhoto: (Int) -> Unit = {},
     var failRead: Boolean = false,
     var failWrite: Boolean = false,
     var failModel: Boolean = false,
@@ -65,7 +67,9 @@ class FakeCameraEngine(
 
     override fun takePhoto(handle: Long, orientationCode: Int, wasLiveViewInitialized: Boolean): ByteArray {
         photoCalls += Triple(orientationCode, wasLiveViewInitialized, handle)
-        if (failPhoto) throw IOException("photo failed")
+        val call = photoCalls.size
+        onTakePhoto(call)
+        if (failPhoto || failPhotoAtCall == call) throw IOException("photo failed")
         calls += "takePhoto"
         return photo
     }
