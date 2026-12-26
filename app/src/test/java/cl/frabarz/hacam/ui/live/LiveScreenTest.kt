@@ -1,5 +1,6 @@
 package cl.frabarz.hacam.ui.live
 
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import cl.frabarz.hacam.camera.ThermalStatus
+import cl.frabarz.hacam.media.SavedMedia
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +42,8 @@ class LiveScreenTest {
         onOpenSettings: () -> Unit = {},
         onCycleTimer: () -> Unit = {},
         onCancelCountdown: () -> Unit = {},
+        onViewSaved: (SavedMedia) -> Unit = {},
+        onDismissMessage: () -> Unit = {},
     ) {
         composeRule.setContent {
             LiveScreen(
@@ -55,6 +59,8 @@ class LiveScreenTest {
                 onOpenSettings = onOpenSettings,
                 onCycleTimer = onCycleTimer,
                 onCancelCountdown = onCancelCountdown,
+                onViewSaved = onViewSaved,
+                onDismissMessage = onDismissMessage,
                 previewContent = {},
             )
         }
@@ -71,6 +77,8 @@ class LiveScreenTest {
         countdown: CaptureCountdown? = null,
         photoSequenceIndex: Int = 0,
         photoSequenceTotal: Int = 0,
+        message: String? = null,
+        lastSaved: SavedMedia? = null,
     ) = LiveUiState(
         connection = LiveConnectionState.CONNECTED,
         isLive = isLive,
@@ -84,6 +92,8 @@ class LiveScreenTest {
         countdown = countdown,
         photoSequenceIndex = photoSequenceIndex,
         photoSequenceTotal = photoSequenceTotal,
+        message = message,
+        lastSaved = lastSaved,
     )
 
     @Test fun `disconnected state shows connect action`() {
@@ -267,5 +277,67 @@ class LiveScreenTest {
         composeRule.onNodeWithTag(LiveTestTags.TIMER).assertIsNotEnabled()
         composeRule.onNodeWithTag(LiveTestTags.PROJECTION).assertIsEnabled()
         composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsEnabled()
+    }
+
+    private val savedPhoto = SavedMedia(
+        name = "HaCam_photo.jpg",
+        uri = Uri.parse("content://hacam/test.jpg"),
+        mimeType = "image/jpeg",
+    )
+
+    @Test fun `saved notice shows banner and view action without dismiss`() {
+        var viewed: SavedMedia? = null
+        content(
+            connected(message = "Saved HaCam_photo.jpg", lastSaved = savedPhoto),
+            onViewSaved = { viewed = it },
+        )
+        composeRule.onNodeWithTag(LiveTestTags.SAVED_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithText("Saved HaCam_photo.jpg").assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.VIEW_SAVED).assertIsDisplayed().performClick()
+        assertEquals(savedPhoto, viewed)
+        composeRule.onNodeWithTag(LiveTestTags.DISMISS_MESSAGE).assertDoesNotExist()
+    }
+
+    @Test fun `error notice shows banner and dismiss action without view`() {
+        var dismisses = 0
+        content(
+            connected(message = "Could not save photo", lastSaved = null),
+            onDismissMessage = { dismisses += 1 },
+        )
+        composeRule.onNodeWithTag(LiveTestTags.SAVED_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithText("Could not save photo").assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.DISMISS_MESSAGE).assertIsDisplayed().performClick()
+        assertEquals(1, dismisses)
+        composeRule.onNodeWithTag(LiveTestTags.VIEW_SAVED).assertDoesNotExist()
+    }
+
+    @Test fun `view saved is disabled while recording`() {
+        content(
+            connected(
+                isRecording = true,
+                recordingSeconds = 1,
+                message = "Saved HaCam_photo.jpg",
+                lastSaved = savedPhoto,
+            ),
+        )
+        composeRule.onNodeWithTag(LiveTestTags.VIEW_SAVED).assertIsNotEnabled()
+    }
+
+    @Test fun `view saved is disabled while saving photo`() {
+        content(
+            connected(
+                isSavingPhoto = true,
+                message = "Saved HaCam_photo.jpg",
+                lastSaved = savedPhoto,
+            ),
+        )
+        composeRule.onNodeWithTag(LiveTestTags.VIEW_SAVED).assertIsNotEnabled()
+    }
+
+    @Test fun `notice banner does not render without a message`() {
+        content(connected(message = null, lastSaved = null))
+        composeRule.onNodeWithTag(LiveTestTags.SAVED_BANNER).assertDoesNotExist()
+        composeRule.onNodeWithTag(LiveTestTags.VIEW_SAVED).assertDoesNotExist()
+        composeRule.onNodeWithTag(LiveTestTags.DISMISS_MESSAGE).assertDoesNotExist()
     }
 }

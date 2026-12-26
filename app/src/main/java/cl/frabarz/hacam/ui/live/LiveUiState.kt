@@ -4,6 +4,7 @@ import cl.frabarz.hacam.camera.CameraInfo
 import cl.frabarz.hacam.camera.LiveResolution
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
+import cl.frabarz.hacam.media.SavedMedia
 
 enum class LiveConnectionState { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
@@ -36,4 +37,5 @@ data class LiveUiState(
     val error: String? = null,
     val timerSeconds: Int = 0,
     val countdown: CaptureCountdown? = null,
+    val lastSaved: SavedMedia? = null,
 )

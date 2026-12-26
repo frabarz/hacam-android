@@ -2,6 +2,7 @@ package cl.frabarz.hacam
 
 import android.Manifest
 import android.graphics.Color
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -32,6 +33,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
 import cl.frabarz.hacam.di.AppContainerProvider
+import cl.frabarz.hacam.media.MediaViewer
 import cl.frabarz.hacam.ui.live.LiveScreen
 import cl.frabarz.hacam.ui.live.LiveViewModel
 import cl.frabarz.hacam.ui.live.LiveViewModelFactory
@@ -138,6 +140,14 @@ class MainActivity : ComponentActivity() {
                             onOpenSettings = { showSettings = true },
                             onCycleTimer = viewModel::cycleTimer,
                             onCancelCountdown = viewModel::cancelCountdown,
+                            onViewSaved = { saved ->
+                                try {
+                                    startActivity(MediaViewer.intent(saved))
+                                } catch (e: ActivityNotFoundException) {
+                                    viewModel.openFailed()
+                                }
+                            },
+                            onDismissMessage = viewModel::dismissMessage,
                         )
                     }
                 }

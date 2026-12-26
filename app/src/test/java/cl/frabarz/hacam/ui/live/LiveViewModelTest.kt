@@ -61,6 +61,7 @@ class LiveViewModelTest {
         countdownTick: suspend () -> Unit = { kotlinx.coroutines.delay(1000) },
         sessionFactory: ((CoroutineDispatcher) -> CameraSession)? = null,
         capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
+        noticeDelay: suspend () -> Unit = { kotlinx.coroutines.delay(4000) },
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
         val cameraSession = sessionFactory?.invoke(dispatcher) ?: session(engine, testScope, dispatcher)
@@ -75,6 +76,7 @@ class LiveViewModelTest {
             recordingTick = { awaitCancellation() },
             countdownTick = countdownTick,
             capturePreferences = capturePreferences,
+            noticeDelay = noticeDelay,
         )
     }
 
@@ -663,5 +665,203 @@ class LiveViewModelTest {
         }
         assertTrue(!vm.state.value.isRecording)
         assertTrue(!engine.calls.contains("startRecording"))
+    }
+
+    @Test fun `photo success sets saved media notice`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(0xff.toByte(), 0xd8.toByte()))
+        val media = FakeMediaSink()
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(engine, this, mediaSink = media, noticeDelay = { gate.receive() })
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        val saved = vm.state.value.lastSaved
+        assertNotNull(saved)
+        assertEquals("HaCam_photo.jpg", saved?.name)
+        assertEquals(Uri.parse("content://hacam/test.jpg"), saved?.uri)
+        assertEquals("image/jpeg", saved?.mimeType)
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+    }
+
+    @Test fun `video success sets saved media notice`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 9))
+        val media = FakeMediaSink()
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = media,
+            recorderFactory = FakeVideoRecorderFactory(FakeVideoRecorder()),
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        vm.toggleRecording(true)
+        runCurrent()
+        vm.toggleRecording(true)
+        runCurrent()
+        assertEquals("Saved HaCam_video.mp4", vm.state.value.message)
+        val saved = vm.state.value.lastSaved
+        assertNotNull(saved)
+        assertEquals("HaCam_video.mp4", saved?.name)
+        assertEquals(Uri.parse("content://hacam/test.mp4"), saved?.uri)
+        assertEquals("video/mp4", saved?.mimeType)
+        vm.stopLive()
+    }
+
+    @Test fun `saved notice auto dismisses after notice delay`() = runTest {
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.lastSaved)
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        gate.send(Unit)
+        runCurrent()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `new capture cancels previous dismissal so old gate cannot clear new notice`() = runTest {
+        val gates = mutableListOf<Channel<Unit>>()
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = {
+                val gate = Channel<Unit>(Channel.UNLIMITED)
+                gates += gate
+                gate.receive()
+            },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(1, gates.size)
+        vm.capturePhoto()
+        assertEquals(2, gates.size)
+        gates[0].send(Unit)
+        runCurrent()
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertNotNull(vm.state.value.lastSaved)
+        gates[1].send(Unit)
+        runCurrent()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `starting a new capture clears prior saved notice`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val media = FakeMediaSink()
+        val secondSave = CompletableDeferred<Unit>()
+        var saves = 0
+        media.beforeSave = {
+            saves += 1
+            if (saves == 2) secondSave.await()
+        }
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            engine,
+            this,
+            mediaSink = media,
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.lastSaved)
+        vm.capturePhoto()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+        secondSave.complete(Unit)
+        runCurrent()
+        assertEquals("Saved HaCam_photo.jpg", vm.state.value.message)
+        assertNotNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `dismissMessage clears notice and saved media`() = runTest {
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        vm.dismissMessage()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+        gate.send(Unit)
+        runCurrent()
+        assertNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `photo save failure reports error without saved media`() = runTest {
+        val media = FakeMediaSink().apply { throwOnPhoto = true }
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals("save failed", vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+    }
+
+    @Test fun `openFailed reports error and clears saved media`() = runTest {
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = FakeMediaSink(),
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.lastSaved)
+        vm.openFailed()
+        assertEquals("No app can open this file", vm.state.value.message)
+        assertNull(vm.state.value.lastSaved)
+        gate.send(Unit)
+        runCurrent()
+        assertEquals("No app can open this file", vm.state.value.message)
+    }
+
+    @Test fun `three photo notice carries last saved media uri`() = runTest {
+        var count = 0
+        val media = object : MediaSink {
+            override suspend fun savePhoto(jpeg: ByteArray, location: PhotoLocation?): SavedMedia {
+                count += 1
+                return SavedMedia(
+                    name = "HaCam_photo_$count.jpg",
+                    uri = Uri.parse("content://hacam/photo_$count.jpg"),
+                    mimeType = "image/jpeg",
+                )
+            }
+
+            override suspend fun saveVideo(file: File): SavedMedia = error("unused")
+        }
+        val gate = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            mediaSink = media,
+            capturePreferences = InMemoryCapturePreferences(initialPhotos = 3),
+            noticeDelay = { gate.receive() },
+        )
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals("Saved 3 photos", vm.state.value.message)
+        val saved = vm.state.value.lastSaved
+        assertNotNull(saved)
+        assertEquals("HaCam_photo_3.jpg", saved?.name)
+        assertEquals(Uri.parse("content://hacam/photo_3.jpg"), saved?.uri)
+        assertEquals("image/jpeg", saved?.mimeType)
+        assertEquals("HaCam_photo_3.jpg", vm.state.value.lastSavedPhoto)
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cl.frabarz.hacam.R
+import cl.frabarz.hacam.media.SavedMedia
 import cl.frabarz.hacam.ui.theme.HaCamBackground
 import cl.frabarz.hacam.ui.theme.HaCamError
 import cl.frabarz.hacam.ui.theme.HaCamWarning
@@ -76,6 +77,9 @@ object LiveTestTags {
     const val SETTINGS = "live_settings"
     const val THERMAL_WARNING = "live_thermal_warning"
     const val RETRY_LIVE = "live_retry_live"
+    const val SAVED_BANNER = "live_saved_banner"
+    const val VIEW_SAVED = "live_view_saved"
+    const val DISMISS_MESSAGE = "live_dismiss_message"
 }
 
 @Composable
@@ -96,6 +100,8 @@ fun LiveScreen(
         PanoPreview(uiState = state, onSurfaceReady = onSurfaceReady, modifier = Modifier.fillMaxSize())
     },
     modifier: Modifier = Modifier,
+    onViewSaved: (SavedMedia) -> Unit = {},
+    onDismissMessage: () -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         when (uiState.connection) {
@@ -113,6 +119,8 @@ fun LiveScreen(
                 onOpenSettings = onOpenSettings,
                 onCycleTimer = onCycleTimer,
                 onCancelCountdown = onCancelCountdown,
+                onViewSaved = onViewSaved,
+                onDismissMessage = onDismissMessage,
                 previewContent = previewContent,
             )
         }
@@ -196,6 +204,8 @@ private fun ConnectedContent(
     onOpenSettings: () -> Unit,
     onCycleTimer: () -> Unit,
     onCancelCountdown: () -> Unit,
+    onViewSaved: (SavedMedia) -> Unit,
+    onDismissMessage: () -> Unit,
     previewContent: @Composable (LiveUiState) -> Unit,
 ) {
     LaunchedEffect(uiState.connection) {
@@ -261,6 +271,15 @@ private fun ConnectedContent(
                 SequenceStatus(
                     index = uiState.photoSequenceIndex,
                     total = uiState.photoSequenceTotal,
+                )
+            }
+            uiState.message?.let { message ->
+                CaptureNotice(
+                    message = message,
+                    saved = uiState.lastSaved,
+                    viewEnabled = !uiState.isRecording && !uiState.isSavingPhoto,
+                    onViewSaved = onViewSaved,
+                    onDismissMessage = onDismissMessage,
                 )
             }
         }
@@ -372,6 +391,57 @@ private fun SequenceStatus(index: Int, total: Int) {
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         )
+    }
+}
+
+@Composable
+private fun CaptureNotice(
+    message: String,
+    saved: SavedMedia?,
+    viewEnabled: Boolean,
+    onViewSaved: (SavedMedia) -> Unit,
+    onDismissMessage: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .background(Color(0xCC080B10))
+            .testTag(LiveTestTags.SAVED_BANNER),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = message,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
+        )
+        if (saved != null) {
+            TextButton(
+                onClick = { onViewSaved(saved) },
+                enabled = viewEnabled,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = Color.White,
+                    disabledContentColor = Color.White.copy(alpha = .28f),
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier.testTag(LiveTestTags.VIEW_SAVED),
+            ) {
+                Text(text = "View", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else {
+            TextButton(
+                onClick = onDismissMessage,
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier.testTag(LiveTestTags.DISMISS_MESSAGE),
+            ) {
+                Text(text = "Dismiss", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 

@@ -13,6 +13,7 @@ import cl.frabarz.hacam.camera.VideoResolution
 import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.media.NoOpMediaSink
+import cl.frabarz.hacam.media.SavedMedia
 import cl.frabarz.hacam.prefs.CapturePreferences
 import cl.frabarz.hacam.prefs.InMemoryCapturePreferences
 import cl.frabarz.hacam.usb.CameraConnection
@@ -51,6 +52,7 @@ class LiveViewModel(
     private val recordingTick: suspend () -> Unit = { delay(1000) },
     private val countdownTick: suspend () -> Unit = { delay(1000) },
     private val capturePreferences: CapturePreferences = InMemoryCapturePreferences(),
+    private val noticeDelay: suspend () -> Unit = { delay(4000) },
 ) : ViewModel() {
     private val _state = MutableStateFlow(LiveUiState())
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
@@ -67,6 +69,7 @@ class LiveViewModel(
     private var recordingTimer: Job? = null
     private var countdownJob: Job? = null
     private var captureJob: Job? = null
+    private var noticeJob: Job? = null
     @Volatile private var recordingResolution: VideoResolution? = null
 
     init {
@@ -78,6 +81,7 @@ class LiveViewModel(
                         if (current.connection == LiveConnectionState.CONNECTED || current.connection == LiveConnectionState.CONNECTING) {
                             cancelPhotoCapture()
                             resetCaptureTimer()
+                            cancelNoticeDismiss()
                             _state.update {
                                 it.copy(connection = LiveConnectionState.DISCONNECTED, cameraInfo = null, isLive = false)
                             }
@@ -91,6 +95,7 @@ class LiveViewModel(
                         if (current.connection == LiveConnectionState.CONNECTED || current.connection == LiveConnectionState.CONNECTING) {
                             cancelPhotoCapture()
                             resetCaptureTimer()
+                            cancelNoticeDismiss()
                         }
                         _state.update {
                             it.copy(connection = LiveConnectionState.ERROR, error = sessionState.message, isLive = false)
@@ -107,16 +112,26 @@ class LiveViewModel(
 
     fun onPermissionDenied() {
         resetCaptureTimer()
+        cancelNoticeDismiss()
         _state.update {
-            it.copy(connection = LiveConnectionState.DISCONNECTED, message = "USB permission denied")
+            it.copy(
+                connection = LiveConnectionState.DISCONNECTED,
+                message = "USB permission denied",
+                lastSaved = null,
+            )
         }
     }
 
     fun connect(newConnection: CameraConnection?) {
         if (newConnection == null) {
             resetCaptureTimer()
+            cancelNoticeDismiss()
             _state.update {
-                it.copy(connection = LiveConnectionState.DISCONNECTED, message = "Camera not available")
+                it.copy(
+                    connection = LiveConnectionState.DISCONNECTED,
+                    message = "Camera not available",
+                    lastSaved = null,
+                )
             }
             return
         }
@@ -184,34 +199,35 @@ class LiveViewModel(
             current.isSavingPhoto || current.isRecording
         ) return
         val total = if (capturePreferences.photosPerShutter.value == 3) 3 else 1
+        cancelNoticeDismiss()
         _state.update {
             it.copy(
                 isSavingPhoto = true,
                 photoSequenceIndex = 0,
                 photoSequenceTotal = total,
                 message = null,
+                lastSaved = null,
             )
         }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 var lastName: String? = null
+                var lastSaved: SavedMedia? = null
                 for (index in 1..total) {
                     ensureActive()
                     _state.update { it.copy(photoSequenceIndex = index) }
                     val jpeg = session.takePhoto(orientation, liveStarted)
                     val saved = mediaSink.savePhoto(jpeg)
                     lastName = saved.name
+                    lastSaved = saved
                 }
                 val message = if (total == 1) "Saved $lastName" else "Saved $total photos"
-                _state.update {
-                    it.copy(lastSavedPhoto = lastName, message = message)
-                }
+                _state.update { it.copy(lastSavedPhoto = lastName) }
+                showNotice(message, lastSaved)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(message = e.message ?: "Could not save photo")
-                }
+                showNotice(e.message ?: "Could not save photo")
             } finally {
                 if (captureJob === coroutineContext[Job]) {
                     captureJob = null
@@ -250,7 +266,7 @@ class LiveViewModel(
             return
         }
         if (!hasAudioPermission) {
-            _state.update { it.copy(message = "Microphone permission required") }
+            showNotice("Microphone permission required")
             return
         }
         if (current.timerSeconds > 0) {
@@ -329,7 +345,15 @@ class LiveViewModel(
             recordingFile = file
             recordingResolution = resolution
             frameSink.configure(previewSurface, resolution.width, resolution.height)
-            _state.update { it.copy(isRecording = true, recordingSeconds = 0, message = null) }
+            cancelNoticeDismiss()
+            _state.update {
+                it.copy(
+                    isRecording = true,
+                    recordingSeconds = 0,
+                    message = null,
+                    lastSaved = null,
+                )
+            }
             launchPreviewLoop()
             startRecordingTimer()
         } catch (e: Exception) {
@@ -341,7 +365,7 @@ class LiveViewModel(
             recordingResolution = null
             _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
             if (e is CancellationException) throw e
-            _state.update { it.copy(message = e.message ?: "Could not start recording") }
+            showNotice(e.message ?: "Could not start recording")
             if (_state.value.connection == LiveConnectionState.CONNECTED) startLive()
         }
     }
@@ -371,13 +395,13 @@ class LiveViewModel(
         _state.update { it.copy(isRecording = false, recordingSeconds = 0) }
         if (save && file != null && finalized) {
             try {
-                val name = mediaSink.saveVideo(file).name
-                _state.update { it.copy(message = "Saved $name") }
+                val saved = mediaSink.saveVideo(file)
+                showNotice("Saved ${saved.name}", saved)
             } catch (e: Exception) {
-                _state.update { it.copy(message = e.message ?: "Could not save video") }
+                showNotice(e.message ?: "Could not save video")
             }
         } else if (save && failure != null) {
-            _state.update { it.copy(message = failure) }
+            showNotice(failure)
         }
         file?.delete()
         if (_state.value.connection == LiveConnectionState.CONNECTED) {
@@ -476,6 +500,7 @@ class LiveViewModel(
     fun powerOff() {
         cancelPhotoCapture()
         resetCaptureTimer()
+        cancelNoticeDismiss()
         viewModelScope.launch {
             cancelPreviewAndJoin()
             val wasRecording = recorder != null
@@ -494,6 +519,7 @@ class LiveViewModel(
                     fps = 0,
                     thermalWarning = false,
                     message = "Camera powered off",
+                    lastSaved = null,
                 )
             }
         }
@@ -503,6 +529,7 @@ class LiveViewModel(
         connectJob?.cancel()
         cancelPhotoCapture()
         resetCaptureTimer()
+        cancelNoticeDismiss()
         viewModelScope.launch {
             cancelPreviewAndJoin()
             val wasRecording = recorder != null
@@ -525,7 +552,36 @@ class LiveViewModel(
     }
 
     fun dismissMessage() {
-        _state.update { it.copy(message = null) }
+        clearNotice()
+    }
+
+    fun openFailed() {
+        showNotice("No app can open this file")
+    }
+
+    private fun cancelNoticeDismiss() {
+        noticeJob?.cancel()
+        noticeJob = null
+    }
+
+    private fun clearNotice() {
+        cancelNoticeDismiss()
+        _state.update { it.copy(message = null, lastSaved = null) }
+    }
+
+    private fun showNotice(message: String, saved: SavedMedia? = null) {
+        cancelNoticeDismiss()
+        _state.update { it.copy(message = message, lastSaved = saved) }
+        if (saved == null) return
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            noticeDelay()
+            ensureActive()
+            if (_state.value.message == message) {
+                _state.update { it.copy(message = null, lastSaved = null) }
+            }
+        }
+        noticeJob = job
+        job.start()
     }
 
     fun clearError() {
@@ -541,6 +597,7 @@ class LiveViewModel(
         recordingTimer = null
         cancelPhotoCapture()
         resetCaptureTimer()
+        cancelNoticeDismiss()
         val wasRecording = recorder != null
         discardRecording()
         runBlocking {
@@ -636,9 +693,8 @@ class LiveViewModel(
         liveStarted = false
         recordingResolution = null
         runCatching { frameSink.close() }
-        _state.update {
-            it.copy(isLive = false, fps = 0, message = e.message ?: "Live view failed")
-        }
+        _state.update { it.copy(isLive = false, fps = 0) }
+        showNotice(e.message ?: "Live view failed")
     }
 
     private suspend fun cancelPreviewAndJoin() {
