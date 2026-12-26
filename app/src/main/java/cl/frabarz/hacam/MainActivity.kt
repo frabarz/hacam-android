@@ -63,6 +63,11 @@ class MainActivity : ComponentActivity() {
                         uiState = uiState,
                         onConnect = { connectOrRequest() },
                         onDisconnect = { viewModel.disconnect() },
+                        onSurfaceReady = viewModel::onSurfaceReady,
+                        onStartLive = { viewModel.startLive() },
+                        onCycleResolution = viewModel::cycleResolution,
+                        onCycleProjection = viewModel::cycleProjection,
+                        onToggleLeveling = viewModel::toggleLeveling,
                     )
                 }
             }

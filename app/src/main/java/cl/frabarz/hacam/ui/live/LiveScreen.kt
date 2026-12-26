@@ -1,5 +1,6 @@
 package cl.frabarz.hacam.ui.live
 
+import android.view.Surface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,7 +29,14 @@ object LiveTestTags {
     const val PREVIEW = "live_preview"
     const val ERROR = "live_error"
     const val RETRY = "live_retry"
+    const val STATUS = "live_status"
     const val POWER = "live_power"
+    const val SHUTTER = "live_shutter"
+    const val RECORD = "live_record"
+    const val RESOLUTION = "live_resolution"
+    const val PROJECTION = "live_projection"
+    const val LEVEL = "live_level"
+    const val SETTINGS = "live_settings"
 }
 
 @Composable
@@ -35,6 +44,17 @@ fun LiveScreen(
     uiState: LiveUiState,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onSurfaceReady: (Surface?) -> Unit = {},
+    onStartLive: () -> Unit = {},
+    onCycleResolution: () -> Unit = {},
+    onCycleProjection: () -> Unit = {},
+    onToggleLeveling: () -> Unit = {},
+    onCapturePhoto: () -> Unit = {},
+    onToggleRecording: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    previewContent: @Composable (LiveUiState) -> Unit = { state ->
+        PanoPreview(uiState = state, onSurfaceReady = onSurfaceReady, modifier = Modifier.fillMaxSize())
+    },
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -42,7 +62,18 @@ fun LiveScreen(
             LiveConnectionState.DISCONNECTED -> DisconnectedGate(uiState, onConnect)
             LiveConnectionState.CONNECTING -> ConnectingGate()
             LiveConnectionState.ERROR -> ErrorGate(uiState.error ?: "Camera error", onConnect)
-            LiveConnectionState.CONNECTED -> ConnectedContent(uiState, onDisconnect)
+            LiveConnectionState.CONNECTED -> ConnectedContent(
+                uiState = uiState,
+                onDisconnect = onDisconnect,
+                onStartLive = onStartLive,
+                onCycleResolution = onCycleResolution,
+                onCycleProjection = onCycleProjection,
+                onToggleLeveling = onToggleLeveling,
+                onCapturePhoto = onCapturePhoto,
+                onToggleRecording = onToggleRecording,
+                onOpenSettings = onOpenSettings,
+                previewContent = previewContent,
+            )
         }
     }
 }
@@ -101,7 +132,21 @@ private fun ErrorGate(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun ConnectedContent(uiState: LiveUiState, onDisconnect: () -> Unit) {
+private fun ConnectedContent(
+    uiState: LiveUiState,
+    onDisconnect: () -> Unit,
+    onStartLive: () -> Unit,
+    onCycleResolution: () -> Unit,
+    onCycleProjection: () -> Unit,
+    onToggleLeveling: () -> Unit,
+    onCapturePhoto: () -> Unit,
+    onToggleRecording: () -> Unit,
+    onOpenSettings: () -> Unit,
+    previewContent: @Composable (LiveUiState) -> Unit,
+) {
+    LaunchedEffect(uiState.connection) {
+        if (uiState.connection == LiveConnectionState.CONNECTED) onStartLive()
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -109,21 +154,67 @@ private fun ConnectedContent(uiState: LiveUiState, onDisconnect: () -> Unit) {
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .testTag(LiveTestTags.PREVIEW),
-            contentAlignment = Alignment.Center,
         ) {
-            Text("Camera connected")
+            previewContent(uiState)
+            Text(
+                text = statusText(uiState),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .testTag(LiveTestTags.STATUS),
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = uiState.cameraInfo?.let { "${it.model} · ${it.firmware}" } ?: "HaCam",
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Button(onClick = onCycleResolution, modifier = Modifier.testTag(LiveTestTags.RESOLUTION)) {
+                Text(uiState.liveResolution.label)
+            }
+            Button(onClick = onCycleProjection, modifier = Modifier.testTag(LiveTestTags.PROJECTION)) {
+                Text(uiState.projection.label)
+            }
+            Button(onClick = onToggleLeveling, modifier = Modifier.testTag(LiveTestTags.LEVEL)) {
+                Text(if (uiState.levelEnabled) "Level on" else "Level off")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = onOpenSettings, modifier = Modifier.testTag(LiveTestTags.SETTINGS)) {
+                Text("Settings")
+            }
             Button(onClick = onDisconnect, modifier = Modifier.testTag(LiveTestTags.POWER)) {
                 Text("Disconnect")
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = onCapturePhoto, modifier = Modifier.testTag(LiveTestTags.SHUTTER)) {
+                Text("Photo")
+            }
+            Button(onClick = onToggleRecording, modifier = Modifier.testTag(LiveTestTags.RECORD)) {
+                Text(if (uiState.isRecording) "Stop" else "Record")
+            }
+        }
+    }
+}
+
+private fun statusText(uiState: LiveUiState): String {
+    val info = uiState.cameraInfo
+    return buildString {
+        if (info != null) append(info.model).append(" · ")
+        append(uiState.liveResolution.label)
+        if (uiState.fps > 0) append(" · ").append(uiState.fps).append(" fps")
+        if (uiState.thermal != cl.frabarz.hacam.camera.ThermalStatus.OK) {
+            append(" · ").append(uiState.thermal.name)
         }
     }
 }

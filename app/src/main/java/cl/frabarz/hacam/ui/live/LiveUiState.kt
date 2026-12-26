@@ -3,6 +3,7 @@ package cl.frabarz.hacam.ui.live
 import cl.frabarz.hacam.camera.CameraInfo
 import cl.frabarz.hacam.camera.LiveResolution
 import cl.frabarz.hacam.camera.ThermalStatus
+import cl.frabarz.hacam.gl.Projection
 
 enum class LiveConnectionState { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
@@ -11,7 +12,10 @@ data class LiveUiState(
     val cameraPresent: Boolean = false,
     val cameraInfo: CameraInfo? = null,
     val liveResolution: LiveResolution = LiveResolution.R1920,
+    val projection: Projection = Projection.SPHERE,
+    val levelEnabled: Boolean = true,
     val isLive: Boolean = false,
+    val isRecording: Boolean = false,
     val fps: Int = 0,
     val thermal: ThermalStatus = ThermalStatus.OK,
     val message: String? = null,

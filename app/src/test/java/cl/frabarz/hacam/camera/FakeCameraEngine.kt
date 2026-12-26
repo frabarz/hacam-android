@@ -9,6 +9,7 @@ class FakeCameraEngine(
     var nextFrames: ArrayDeque<NativeFrame?> = ArrayDeque(),
     var photo: ByteArray = ByteArray(0),
     var failOpen: Boolean = false,
+    var failNextFrame: Boolean = false,
 ) : CameraEngine {
     val openedFds = mutableListOf<Int>()
     val closedHandles = mutableListOf<Long>()
@@ -17,8 +18,6 @@ class FakeCameraEngine(
     val photoCalls = mutableListOf<Triple<Int, Boolean, Long>>()
     var keepaliveCount = 0
     var handle: Long = 7
-    var failNextFrame: Boolean = false
-
     override fun open(fd: Int): Long {
         openedFds += fd
         if (failOpen) throw IOException("open failed")
