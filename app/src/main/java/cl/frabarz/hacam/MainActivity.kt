@@ -11,6 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import android.view.Surface
+import cl.frabarz.hacam.camera.PhotoOrientation
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -26,7 +29,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val container by lazy { (application as AppContainerProvider).container }
     private val viewModel: LiveViewModel by viewModels {
-        LiveViewModelFactory(container.cameraSession)
+        LiveViewModelFactory(container.cameraSession, mediaSink = container.mediaSink)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +62,8 @@ class MainActivity : ComponentActivity() {
             HaCamTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val uiState by viewModel.state.collectAsStateWithLifecycle()
+                    val view = LocalView.current
+                    val rotation = view.display?.rotation ?: Surface.ROTATION_0
                     LiveScreen(
                         uiState = uiState,
                         onConnect = { connectOrRequest() },
@@ -68,6 +73,9 @@ class MainActivity : ComponentActivity() {
                         onCycleResolution = viewModel::cycleResolution,
                         onCycleProjection = viewModel::cycleProjection,
                         onToggleLeveling = viewModel::toggleLeveling,
+                        onCapturePhoto = {
+                            viewModel.capturePhoto(PhotoOrientation.fromDisplayRotation(rotation))
+                        },
                     )
                 }
             }

@@ -3,6 +3,8 @@ package cl.frabarz.hacam.di
 import android.content.Context
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.RustCameraEngine
+import cl.frabarz.hacam.media.AndroidMediaSink
+import cl.frabarz.hacam.media.MediaSink
 import cl.frabarz.hacam.usb.UsbAccess
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +15,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 interface AppContainer {
     val cameraSession: CameraSession
     val usbAccess: UsbAccess
+    val mediaSink: MediaSink
 }
 
 interface AppContainerProvider {
@@ -27,4 +30,5 @@ class DefaultAppContainer(context: Context) : AppContainer {
     private val engine = RustCameraEngine()
     override val cameraSession: CameraSession = CameraSession(engine, appScope, cameraDispatcher)
     override val usbAccess: UsbAccess = UsbAccess(context.applicationContext)
+    override val mediaSink: MediaSink = AndroidMediaSink(context.applicationContext)
 }

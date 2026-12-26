@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.CameraSessionState
 import cl.frabarz.hacam.camera.LiveResolution
+import cl.frabarz.hacam.camera.PhotoOrientation
+import cl.frabarz.hacam.media.MediaSink
+import cl.frabarz.hacam.media.NoOpMediaSink
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.usb.CameraConnection
@@ -25,6 +28,7 @@ class LiveViewModel(
     private val session: CameraSession,
     private val frameSink: FrameSink,
     private val frameDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val mediaSink: MediaSink = NoOpMediaSink,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LiveUiState())
@@ -91,6 +95,27 @@ class LiveViewModel(
                         error = e.message ?: "Could not connect to camera",
                         isLive = false,
                     )
+                }
+            }
+        }
+    }
+
+    fun capturePhoto(orientation: PhotoOrientation = PhotoOrientation.Deg0) {
+        val current = _state.value
+        if (current.connection != LiveConnectionState.CONNECTED ||
+            current.isSavingPhoto || current.isRecording
+        ) return
+        _state.update { it.copy(isSavingPhoto = true, message = null) }
+        viewModelScope.launch {
+            try {
+                val jpeg = session.takePhoto(orientation, liveStarted)
+                val name = mediaSink.savePhoto(jpeg)
+                _state.update {
+                    it.copy(isSavingPhoto = false, lastSavedPhoto = name, message = "Saved $name")
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(isSavingPhoto = false, message = e.message ?: "Could not save photo")
                 }
             }
         }

@@ -197,8 +197,12 @@ private fun ConnectedContent(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(onClick = onCapturePhoto, modifier = Modifier.testTag(LiveTestTags.SHUTTER)) {
-                Text("Photo")
+            Button(
+                onClick = onCapturePhoto,
+                enabled = !uiState.isSavingPhoto && !uiState.isRecording,
+                modifier = Modifier.testTag(LiveTestTags.SHUTTER),
+            ) {
+                Text(if (uiState.isSavingPhoto) "Saving…" else "Photo")
             }
             Button(onClick = onToggleRecording, modifier = Modifier.testTag(LiveTestTags.RECORD)) {
                 Text(if (uiState.isRecording) "Stop" else "Record")

@@ -4,6 +4,7 @@ import cl.frabarz.hacam.camera.CameraSession
 import cl.frabarz.hacam.camera.FakeCameraEngine
 import cl.frabarz.hacam.camera.LiveResolution
 import cl.frabarz.hacam.camera.NativeFrame
+import cl.frabarz.hacam.camera.PhotoOrientation
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
 import cl.frabarz.hacam.usb.CameraConnection
@@ -37,9 +38,10 @@ class LiveViewModelTest {
         engine: FakeCameraEngine,
         testScope: TestScope,
         sink: FakeFrameSink = FakeFrameSink(),
+        mediaSink: FakeMediaSink = FakeMediaSink(),
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
-        return LiveViewModel(session(engine, testScope, dispatcher), sink, dispatcher)
+        return LiveViewModel(session(engine, testScope, dispatcher), sink, dispatcher, mediaSink = mediaSink)
     }
 
     @Test fun `connect opens session and enters connected state`() = runTest {
@@ -124,5 +126,38 @@ class LiveViewModelTest {
         assertEquals(Projection.SPHERE, vm.state.value.projection)
         vm.cycleProjection()
         assertEquals(Projection.LITTLE_PLANET, vm.state.value.projection)
+    }
+
+    @Test fun `capturePhoto sends live flag and saves jpeg`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(0xff.toByte(), 0xd8.toByte()))
+        val media = FakeMediaSink()
+        val vm = viewModel(engine, this, mediaSink = media)
+        vm.connect(FakeConnection(42))
+        vm.startLive()
+        vm.capturePhoto(PhotoOrientation.Deg90)
+        assertEquals(listOf(Triple(3, true, 7L)), engine.photoCalls)
+        assertArrayEquals(engine.photo, media.savedPhoto)
+        assertTrue(vm.state.value.message!!.contains("Saved"))
+        assertEquals("HaCam_photo.jpg", vm.state.value.lastSavedPhoto)
+        assertTrue(!vm.state.value.isSavingPhoto)
+        vm.stopLive()
+    }
+
+    @Test fun `capturePhoto without live uses false flag`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val vm = viewModel(engine, this)
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertEquals(listOf(Triple(2, false, 7L)), engine.photoCalls)
+    }
+
+    @Test fun `photo failure clears busy state and reports message`() = runTest {
+        val engine = FakeCameraEngine(failPhoto = true)
+        val vm = viewModel(engine, this)
+        vm.connect(FakeConnection(42))
+        vm.capturePhoto()
+        assertTrue(!vm.state.value.isSavingPhoto)
+        assertNotNull(vm.state.value.message)
+        assertNull(vm.state.value.lastSavedPhoto)
     }
 }

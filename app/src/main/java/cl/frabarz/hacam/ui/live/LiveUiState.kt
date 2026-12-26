@@ -16,6 +16,8 @@ data class LiveUiState(
     val levelEnabled: Boolean = true,
     val isLive: Boolean = false,
     val isRecording: Boolean = false,
+    val isSavingPhoto: Boolean = false,
+    val lastSavedPhoto: String? = null,
     val fps: Int = 0,
     val thermal: ThermalStatus = ThermalStatus.OK,
     val message: String? = null,

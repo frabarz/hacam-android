@@ -10,6 +10,7 @@ class FakeCameraEngine(
     var photo: ByteArray = ByteArray(0),
     var failOpen: Boolean = false,
     var failNextFrame: Boolean = false,
+    var failPhoto: Boolean = false,
 ) : CameraEngine {
     val openedFds = mutableListOf<Int>()
     val closedHandles = mutableListOf<Long>()
@@ -56,6 +57,7 @@ class FakeCameraEngine(
 
     override fun takePhoto(handle: Long, orientationCode: Int, wasLiveViewInitialized: Boolean): ByteArray {
         photoCalls += Triple(orientationCode, wasLiveViewInitialized, handle)
+        if (failPhoto) throw IOException("photo failed")
         calls += "takePhoto"
         return photo
     }
