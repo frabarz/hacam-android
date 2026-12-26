@@ -16,24 +16,28 @@ passwords offline. Losing the key prevents publishing updates with the same
 signature, and anyone who obtains the key can sign APKs as HaCam. Never commit
 the keystore, its base64 form, or its passwords.
 
-Generate a PKCS12 keystore from a machine with a JDK:
+Generate a PKCS12 keystore in a temporary directory outside the repository:
 
 ```console
+$ KEYSTORE_DIR="$(mktemp -d)"
 $ keytool -genkeypair -v \
-    -keystore hacam-release.p12 \
+    -keystore "$KEYSTORE_DIR/hacam-release.p12" \
     -storetype PKCS12 \
     -alias hacam \
     -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Answer the certificate prompts and choose strong passwords. Keep the keystore
-outside the repository. Encode it for the GitHub secret:
+Answer the certificate prompts and choose strong passwords. Back up the
+keystore directory and passwords. Encode the keystore for the GitHub secret:
 
 ```console
-$ base64 < hacam-release.p12 | tr -d '\n' > hacam-release.b64
+$ base64 < "$KEYSTORE_DIR/hacam-release.p12" | tr -d '\n' > "$KEYSTORE_DIR/hacam-release.b64"
 ```
 
-## GitHub Actions secrets
+`*.p12`, `*.jks`, `*.keystore`, and `hacam-release.b64` are ignored by git as
+extra protection, but keep the real key material outside the repository.
+
+## GitHub Actions secrets and variables
 
 Add these repository secrets under **Settings → Secrets and variables → Actions**:
 
@@ -43,24 +47,39 @@ Add these repository secrets under **Settings → Secrets and variables → Acti
 - `HACAM_KEY_PASSWORD`: key password. For PKCS12 this is usually the same as the
   keystore password.
 
+Add this repository variable in the same settings screen:
+
+- `HACAM_CERT_SHA256`: the lowercase SHA-256 fingerprint of the release
+  certificate. The workflow refuses to build if it is missing and fails
+  verification if the configured keystore does not produce this fingerprint.
+
 With the GitHub CLI installed and authenticated:
 
 ```console
-$ gh secret set HACAM_KEYSTORE_BASE64 < hacam-release.b64
+$ gh secret set HACAM_KEYSTORE_BASE64 < "$KEYSTORE_DIR/hacam-release.b64"
 $ gh secret set HACAM_KEY_ALIAS --body hacam
 $ gh secret set HACAM_KEYSTORE_PASSWORD
 $ gh secret set HACAM_KEY_PASSWORD
 ```
 
 The last two commands prompt for the values so passwords do not end up in shell
-history.
+history. Compute and store the certificate fingerprint:
+
+```console
+$ export HACAM_KEYSTORE_PASSWORD='your-keystore-password'
+$ keytool -exportcert -alias hacam \
+    -keystore "$KEYSTORE_DIR/hacam-release.p12" \
+    -storepass:env HACAM_KEYSTORE_PASSWORD 2>/dev/null \
+    | sha256sum | cut -d' ' -f1
+$ gh variable set HACAM_CERT_SHA256 --body '<fingerprint>'
+```
 
 ## Local signed build
 
 Set the signing environment variables and pass `-PrequireReleaseSigning=true`:
 
 ```console
-$ export HACAM_KEYSTORE_FILE="$PWD/hacam-release.p12"
+$ export HACAM_KEYSTORE_FILE="$KEYSTORE_DIR/hacam-release.p12"
 $ export HACAM_KEYSTORE_PASSWORD='your-keystore-password'
 $ export HACAM_KEY_ALIAS='hacam'
 $ export HACAM_KEY_PASSWORD='your-key-password'

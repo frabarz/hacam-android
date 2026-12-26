@@ -1,4 +1,8 @@
 *.apk
+*.p12
+*.jks
+*.keystore
+hacam-release.b64
 .gradle/
 .kotlin/
 build/

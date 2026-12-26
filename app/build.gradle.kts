@@ -12,14 +12,25 @@ val releaseKeystoreFile = providers.environmentVariable("HACAM_KEYSTORE_FILE").o
 val releaseKeystorePassword = providers.environmentVariable("HACAM_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
 val releaseKeyAlias = providers.environmentVariable("HACAM_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
 val releaseKeyPassword = providers.environmentVariable("HACAM_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
-val hasReleaseSigning = listOf(
-    releaseKeystoreFile,
-    releaseKeystorePassword,
-    releaseKeyAlias,
-    releaseKeyPassword,
-).all { it != null }
-val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull == "true"
+val releaseSigningEnv = linkedMapOf(
+    "HACAM_KEYSTORE_FILE" to releaseKeystoreFile,
+    "HACAM_KEYSTORE_PASSWORD" to releaseKeystorePassword,
+    "HACAM_KEY_ALIAS" to releaseKeyAlias,
+    "HACAM_KEY_PASSWORD" to releaseKeyPassword,
+)
+val missingReleaseSigning = releaseSigningEnv.filterValues { it == null }.keys
+val hasAnyReleaseSigning = missingReleaseSigning.size < releaseSigningEnv.size
+val hasReleaseSigning = missingReleaseSigning.isEmpty()
+val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning")
+    .orNull
+    ?.let { it.equals("true", ignoreCase = true) || it.isEmpty() }
+    ?: false
 
+if (hasAnyReleaseSigning && !hasReleaseSigning) {
+    throw GradleException(
+        "Incomplete release signing environment; missing: ${missingReleaseSigning.joinToString(", ")}",
+    )
+}
 if (hasReleaseSigning && !file(requireNotNull(releaseKeystoreFile)).isFile) {
     throw GradleException("HACAM_KEYSTORE_FILE does not exist: $releaseKeystoreFile")
 }

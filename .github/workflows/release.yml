@@ -28,8 +28,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref }}
           fetch-depth: 0
 
@@ -82,12 +83,19 @@ jobs:
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            sandbox = false
+
       - name: Prepare release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.HACAM_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.HACAM_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.HACAM_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.HACAM_KEY_PASSWORD }}
+          PINNED_CERT_SHA256: ${{ vars.HACAM_CERT_SHA256 }}
         run: |
           set -euo pipefail
           missing=0
@@ -97,8 +105,17 @@ jobs:
               missing=1
             fi
           done
+          if [[ -z "${PINNED_CERT_SHA256:-}" ]]; then
+            echo "error: required repository variable HACAM_CERT_SHA256 is not set" >&2
+            missing=1
+          fi
           if [[ "$missing" -ne 0 ]]; then
-            echo "error: configure HACAM_KEYSTORE_BASE64, HACAM_KEYSTORE_PASSWORD, HACAM_KEY_ALIAS, and HACAM_KEY_PASSWORD" >&2
+            echo "error: configure HACAM_KEYSTORE_BASE64, HACAM_KEYSTORE_PASSWORD, HACAM_KEY_ALIAS, HACAM_KEY_PASSWORD, and the HACAM_CERT_SHA256 variable" >&2
+            exit 1
+          fi
+          pinned_cert="${PINNED_CERT_SHA256,,}"
+          if [[ ! "$pinned_cert" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "error: repository variable HACAM_CERT_SHA256 must be a 64-character hex SHA-256" >&2
             exit 1
           fi
           umask 077
@@ -107,12 +124,6 @@ jobs:
             echo "error: decoded release keystore is empty" >&2
             exit 1
           fi
-
-      - uses: cachix/install-nix-action@v32
-        with:
-          extra_nix_config: |
-            accept-flake-config = true
-            sandbox = false
 
       - name: Build signed release
         env:
@@ -129,6 +140,7 @@ jobs:
           HACAM_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           HACAM_KEYSTORE_PASSWORD: ${{ secrets.HACAM_KEYSTORE_PASSWORD }}
           HACAM_KEY_ALIAS: ${{ secrets.HACAM_KEY_ALIAS }}
+          PINNED_CERT_SHA256: ${{ vars.HACAM_CERT_SHA256 }}
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
           RELEASE_ASSET: ${{ steps.meta.outputs.asset }}
         run: |
@@ -138,18 +150,23 @@ jobs:
           # shellcheck disable=SC2016
           nix develop -c bash -c '
             set -euo pipefail
-            expected_cert="$(keytool -exportcert \
+            derived_cert="$(keytool -exportcert \
               -alias "$HACAM_KEY_ALIAS" \
               -keystore "$HACAM_KEYSTORE_FILE" \
               -storepass:env HACAM_KEYSTORE_PASSWORD 2>/dev/null \
               | sha256sum | cut -d" " -f1)"
-            scripts/verify-release-apk.sh "dist/$RELEASE_ASSET" "$RELEASE_VERSION" "$expected_cert"
+            pinned_cert="${PINNED_CERT_SHA256,,}"
+            if [[ "$derived_cert" != "$pinned_cert" ]]; then
+              echo "error: release keystore certificate SHA-256 $derived_cert does not match repository variable HACAM_CERT_SHA256 $pinned_cert" >&2
+              exit 1
+            fi
+            scripts/verify-release-apk.sh "dist/$RELEASE_ASSET" "$RELEASE_VERSION" "$pinned_cert"
           '
           (cd dist && sha256sum "$RELEASE_ASSET" > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
       - name: Upload release artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.meta.outputs.asset }}
           path: dist/
@@ -162,14 +179,18 @@ jobs:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
-          prerelease=()
-          if [[ "$RELEASE_TAG" == *-* ]]; then
-            prerelease=(--prerelease)
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.apk dist/SHA256SUMS.txt --clobber
+          else
+            prerelease=()
+            if [[ "$RELEASE_TAG" == *-* ]]; then
+              prerelease=(--prerelease)
+            fi
+            gh release create "$RELEASE_TAG" \
+              dist/*.apk \
+              dist/SHA256SUMS.txt \
+              --title "HaCam $RELEASE_TAG" \
+              --generate-notes \
+              --verify-tag \
+              "${prerelease[@]}"
           fi
-          gh release create "$RELEASE_TAG" \
-            dist/*.apk \
-            dist/SHA256SUMS.txt \
-            --title "HaCam $RELEASE_TAG" \
-            --generate-notes \
-            --verify-tag \
-            "${prerelease[@]}"
