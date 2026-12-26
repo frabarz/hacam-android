@@ -11,6 +11,8 @@ class FakeCameraEngine(
     var failOpen: Boolean = false,
     var failNextFrame: Boolean = false,
     var failPhoto: Boolean = false,
+    var failRead: Boolean = false,
+    var failWrite: Boolean = false,
     var settingValues: MutableMap<Int, Int> = mutableMapOf(3 to 4, 4 to 10, 7 to 0, 8 to 0, 9 to 0, 12 to 0, 17 to 0),
 ) : CameraEngine {
     val openedFds = mutableListOf<Int>()
@@ -82,11 +84,13 @@ class FakeCameraEngine(
 
     override fun readSetting(handle: Long, settingCode: Int): Int {
         calls += "readSetting:$settingCode"
+        if (failRead) throw IOException("read setting failed")
         return settingValues[settingCode] ?: 0
     }
 
     override fun writeSetting(handle: Long, settingCode: Int, value: Int) {
         calls += "writeSetting:$settingCode=$value"
+        if (failWrite) throw IOException("write setting failed")
     }
 
     override fun syncDateTime(handle: Long) {

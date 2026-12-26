@@ -145,7 +145,7 @@ private fun ConnectedContent(
     previewContent: @Composable (LiveUiState) -> Unit,
 ) {
     LaunchedEffect(uiState.connection) {
-        if (uiState.connection == LiveConnectionState.CONNECTED) onStartLive()
+        if (uiState.connection == LiveConnectionState.CONNECTED && !uiState.isLive) onStartLive()
     }
     Column(modifier = Modifier.fillMaxSize()) {
         Box(

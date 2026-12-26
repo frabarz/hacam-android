@@ -13,7 +13,11 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -23,11 +27,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
 import cl.frabarz.hacam.di.AppContainerProvider
 import cl.frabarz.hacam.ui.live.LiveScreen
 import cl.frabarz.hacam.ui.live.LiveViewModel
 import cl.frabarz.hacam.ui.live.LiveViewModelFactory
+import cl.frabarz.hacam.ui.settings.SettingsScreen
+import cl.frabarz.hacam.ui.settings.SettingsViewModel
+import cl.frabarz.hacam.ui.settings.SettingsViewModelFactory
 import cl.frabarz.hacam.ui.theme.HaCamTheme
 import cl.frabarz.hacam.usb.UsbEvent
 import kotlinx.coroutines.launch
@@ -79,28 +87,44 @@ class MainActivity : ComponentActivity() {
                     val recordPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { granted -> viewModel.toggleRecording(granted) }
-                    LiveScreen(
-                        uiState = uiState,
-                        onConnect = { connectOrRequest() },
-                        onDisconnect = { viewModel.disconnect() },
-                        onSurfaceReady = viewModel::onSurfaceReady,
-                        onStartLive = { viewModel.startLive() },
-                        onCycleResolution = viewModel::cycleResolution,
-                        onCycleProjection = viewModel::cycleProjection,
-                        onToggleLeveling = viewModel::toggleLeveling,
-                        onCapturePhoto = {
-                            viewModel.capturePhoto(PhotoOrientation.fromDisplayRotation(rotation))
-                        },
-                        onToggleRecording = {
-                            if (uiState.isRecording ||
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                            ) {
-                                viewModel.toggleRecording(true)
-                            } else {
-                                recordPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                    )
+                    var showSettings by rememberSaveable { mutableStateOf(false) }
+                    if (showSettings) {
+                        val settingsViewModel: SettingsViewModel = viewModel(
+                            factory = SettingsViewModelFactory(container.cameraSession),
+                        )
+                        val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
+                        LaunchedEffect(Unit) { settingsViewModel.load() }
+                        SettingsScreen(
+                            uiState = settingsState,
+                            onSettingChange = settingsViewModel::update,
+                            onSyncTime = settingsViewModel::syncTime,
+                            onBack = { showSettings = false },
+                        )
+                    } else {
+                        LiveScreen(
+                            uiState = uiState,
+                            onConnect = { connectOrRequest() },
+                            onDisconnect = { viewModel.disconnect() },
+                            onSurfaceReady = viewModel::onSurfaceReady,
+                            onStartLive = { viewModel.startLive() },
+                            onCycleResolution = viewModel::cycleResolution,
+                            onCycleProjection = viewModel::cycleProjection,
+                            onToggleLeveling = viewModel::toggleLeveling,
+                            onCapturePhoto = {
+                                viewModel.capturePhoto(PhotoOrientation.fromDisplayRotation(rotation))
+                            },
+                            onToggleRecording = {
+                                if (uiState.isRecording ||
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    viewModel.toggleRecording(true)
+                                } else {
+                                    recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            onOpenSettings = { showSettings = true },
+                        )
+                    }
                 }
             }
         }
