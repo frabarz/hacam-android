@@ -34,6 +34,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.ContextCompat
 import cl.frabarz.hacam.di.AppContainerProvider
 import cl.frabarz.hacam.media.MediaViewer
+import cl.frabarz.hacam.orientation.PortraitOrientation
+import cl.frabarz.hacam.orientation.PortraitOrientationSensor
 import cl.frabarz.hacam.ui.live.LiveScreen
 import cl.frabarz.hacam.ui.live.LiveViewModel
 import cl.frabarz.hacam.ui.live.LiveViewModelFactory
@@ -46,6 +48,11 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val container by lazy { (application as AppContainerProvider).container }
+    private val portraitOrientationSensor by lazy {
+        PortraitOrientationSensor(this) { orientation ->
+            requestedOrientation = orientation.requestedOrientation()
+        }
+    }
     private val viewModel: LiveViewModel by viewModels {
         LiveViewModelFactory(
             container.cameraSession,
@@ -59,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = PortraitOrientation.NORMAL.requestedOrientation()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -92,7 +100,6 @@ class MainActivity : ComponentActivity() {
                     val uiState by viewModel.state.collectAsStateWithLifecycle()
                     val view = LocalView.current
                     val context = LocalContext.current
-                    val rotation = view.display?.rotation ?: Surface.ROTATION_0
                     val recordPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { granted -> viewModel.toggleRecording(granted) }
@@ -158,6 +165,7 @@ class MainActivity : ComponentActivity() {
                             onCycleProjection = viewModel::cycleProjection,
                             onToggleLeveling = viewModel::toggleLeveling,
                             onCapturePhoto = {
+                                val rotation = view.display?.rotation ?: Surface.ROTATION_0
                                 viewModel.capturePhoto(PhotoOrientation.fromDisplayRotation(rotation))
                             },
                             onToggleRecording = {
@@ -192,6 +200,16 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         viewModel.onCameraChanged(container.usbAccess.findCamera() != null)
         connectIfPermitted()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        portraitOrientationSensor.start()
+    }
+
+    override fun onPause() {
+        portraitOrientationSensor.stop()
+        super.onPause()
     }
 
     override fun onStart() {

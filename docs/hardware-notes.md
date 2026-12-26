@@ -102,3 +102,19 @@ On-device verification of timers, multi-shot, notices/viewer (including the
 no-viewer fallback), and photo geotagging is pending until the phone/CV60 camera
 is connected (`adb devices` listed none on 2026-12-26). Run section 10 of
 `docs/hardware-test-checklist.md` and record results here.
+
+## 2026-12-26 — app-driven portrait flip (supersedes `sensorPortrait`)
+
+Relying on `android:screenOrientation="sensorPortrait"` did not reliably flip
+when the system rotation lock was enabled: the activity requested
+`SCREEN_ORIENTATION_SENSOR_PORTRAIT` and Android's display rotation stayed at
+`ROTATION_0` while auto-rotate was off.
+
+`MainActivity` now starts in fixed `portrait` and uses a gravity sensor
+(`TYPE_GRAVITY`, accelerometer fallback) to request `PORTRAIT` or
+`REVERSE_PORTRAIT` explicitly. `PortraitOrientationTracker` uses the phone Y
+axis with a centre deadband and dominance check so flat/sideways readings keep
+the last portrait orientation; photo orientation reads display rotation at
+shutter tap. Unit tests cover the tracker and manifest/requested orientation;
+a physical 180° flip with rotation lock enabled still needs device validation
+per checklist section 8.

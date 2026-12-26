@@ -33,13 +33,14 @@ class MainActivityTest {
     }
 
     @Test
-    fun `main activity allows portrait and reverse portrait only`() {
+    fun `main activity starts in fixed portrait and app controls reverse portrait`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val info = context.packageManager.getActivityInfo(
             ComponentName(context, MainActivity::class.java),
             0,
         )
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, info.screenOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, composeRule.activity.requestedOrientation)
     }
 
     @Test

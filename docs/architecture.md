@@ -48,9 +48,13 @@ app is independent of the engine.
   and Settings are disabled until it finishes or is cancelled.
 - Power off lives in Settings behind a confirmation dialog, not in the live dock.
 - The app uses a fixed dark camera theme and dark transparent system bars.
-- `MainActivity` uses `android:screenOrientation="sensorPortrait"`: only 0° and
-  180° portrait are allowed, so the camera can be flipped to the top edge of the phone
-  without exposing landscape orientations.
+- `MainActivity` starts in fixed `android:screenOrientation="portrait"` so
+  landscape stays blocked, and uses `PortraitOrientationSensor` (gravity, with
+  accelerometer fallback) to request `SCREEN_ORIENTATION_PORTRAIT` or
+  `SCREEN_ORIENTATION_REVERSE_PORTRAIT` itself. This app-driven flip does not
+  depend on system auto-rotate/rotation lock; a middle deadband and axis check
+  ignore flat or sideways readings. Photo orientation is read from display
+  rotation at shutter tap.
 
 ## Media pipeline
 

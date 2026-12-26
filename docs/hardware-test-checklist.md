@@ -51,10 +51,11 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Background/foreground, rotation, and screen-off while live do not leak native handles.
 
 ## 8. Flipped phone (portrait + reverse portrait)
-- [ ] Rotating the phone to 90°/270° keeps the app in portrait.
-- [ ] Flipping the phone 180° (camera on top) rotates the UI upright so the controls remain below the preview and above the navigation bar.
+- [ ] With system auto-rotate off / rotation lock enabled, rotating the phone to 90°/270° keeps the app in portrait.
+- [ ] With system auto-rotate off / rotation lock enabled, flipping the phone 180° (camera on top) rotates the UI upright on its own so the controls remain below the preview and above the navigation bar.
+- [ ] Lying the phone flat or tilting it sideways keeps the last portrait orientation without flicker.
 - [ ] Live preview horizon/leveling stays correct in 180°.
-- [ ] Photo captured in 180° has the correct orientation.
+- [ ] Photo captured in 180° has the correct orientation (`Deg180`).
 
 ## 9. 16 KB pages (if a device is available)
 - [ ] Install debug/release APK on a 16 KB-page device or emulator.
