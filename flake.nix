@@ -1,5 +1,5 @@
 {
-  description = "HaCam - Android app boilerplate (Kotlin + Jetpack Compose, Android 10+)";
+  description = "HaCam - Android client for the Huawei EnVizion 360 (CV60) camera";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
