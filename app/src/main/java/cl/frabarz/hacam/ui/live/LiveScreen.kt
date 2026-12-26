@@ -69,6 +69,9 @@ object LiveTestTags {
     const val RESOLUTION = "live_resolution"
     const val PROJECTION = "live_projection"
     const val LEVEL = "live_level"
+    const val TIMER = "live_timer"
+    const val COUNTDOWN = "live_countdown"
+    const val COUNTDOWN_CANCEL = "live_countdown_cancel"
     const val SETTINGS = "live_settings"
     const val THERMAL_WARNING = "live_thermal_warning"
     const val RETRY_LIVE = "live_retry_live"
@@ -86,6 +89,8 @@ fun LiveScreen(
     onCapturePhoto: () -> Unit = {},
     onToggleRecording: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onCycleTimer: () -> Unit = {},
+    onCancelCountdown: () -> Unit = {},
     previewContent: @Composable (LiveUiState) -> Unit = { state ->
         PanoPreview(uiState = state, onSurfaceReady = onSurfaceReady, modifier = Modifier.fillMaxSize())
     },
@@ -105,6 +110,8 @@ fun LiveScreen(
                 onCapturePhoto = onCapturePhoto,
                 onToggleRecording = onToggleRecording,
                 onOpenSettings = onOpenSettings,
+                onCycleTimer = onCycleTimer,
+                onCancelCountdown = onCancelCountdown,
                 previewContent = previewContent,
             )
         }
@@ -186,12 +193,15 @@ private fun ConnectedContent(
     onCapturePhoto: () -> Unit,
     onToggleRecording: () -> Unit,
     onOpenSettings: () -> Unit,
+    onCycleTimer: () -> Unit,
+    onCancelCountdown: () -> Unit,
     previewContent: @Composable (LiveUiState) -> Unit,
 ) {
     LaunchedEffect(uiState.connection) {
         if (uiState.connection == LiveConnectionState.CONNECTED && !uiState.isLive) onStartLive()
     }
-    val captureBusy = uiState.isRecording || uiState.isSavingPhoto
+    val countdownActive = uiState.countdown != null
+    val captureBusy = uiState.isRecording || uiState.isSavingPhoto || countdownActive
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         Box(modifier = Modifier.fillMaxSize().testTag(LiveTestTags.PREVIEW)) {
@@ -255,6 +265,14 @@ private fun ConnectedContent(
             ) { Text("Retry live") }
         }
 
+        uiState.countdown?.let { countdown ->
+            CountdownOverlay(
+                countdown = countdown,
+                onCancel = onCancelCountdown,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -267,6 +285,7 @@ private fun ConnectedContent(
                 onCycleProjection = onCycleProjection,
                 onCycleResolution = onCycleResolution,
                 onToggleLeveling = onToggleLeveling,
+                onCycleTimer = onCycleTimer,
             )
             CaptureRow(
                 uiState = uiState,
@@ -296,6 +315,39 @@ private fun RecordingStatus(seconds: Int) {
 }
 
 @Composable
+private fun CountdownOverlay(
+    countdown: CaptureCountdown,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xCC080B10))
+            .padding(horizontal = 28.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = countdown.secondsRemaining.toString(),
+            modifier = Modifier.testTag(LiveTestTags.COUNTDOWN),
+            color = Color.White,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = 56.sp,
+                lineHeight = 60.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+        )
+        TextButton(
+            onClick = onCancel,
+            modifier = Modifier.testTag(LiveTestTags.COUNTDOWN_CANCEL),
+        ) {
+            Text(text = "Cancel", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
 private fun ThermalWarning() {
     Row(
         modifier = Modifier
@@ -320,10 +372,12 @@ private fun AdjustmentRow(
     onCycleProjection: () -> Unit,
     onCycleResolution: () -> Unit,
     onToggleLeveling: () -> Unit,
+    onCycleTimer: () -> Unit,
 ) {
+    val countdownActive = uiState.countdown != null
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AdjustmentButton(
@@ -333,15 +387,13 @@ private fun AdjustmentRow(
             selected = null,
             onClick = onCycleProjection,
         )
-        Spacer(Modifier.width(22.dp))
         AdjustmentButton(
             label = uiState.liveResolution.label,
             tag = LiveTestTags.RESOLUTION,
-            enabled = !uiState.isRecording,
+            enabled = !uiState.isRecording && !countdownActive,
             selected = null,
             onClick = onCycleResolution,
         )
-        Spacer(Modifier.width(22.dp))
         AdjustmentButton(
             label = "Level",
             tag = LiveTestTags.LEVEL,
@@ -349,7 +401,22 @@ private fun AdjustmentRow(
             selected = uiState.levelEnabled,
             onClick = onToggleLeveling,
         )
+        AdjustmentButton(
+            label = timerLabel(uiState.timerSeconds),
+            tag = LiveTestTags.TIMER,
+            enabled = !uiState.isRecording && !uiState.isSavingPhoto && !countdownActive,
+            selected = uiState.timerSeconds > 0,
+            onClick = onCycleTimer,
+        )
     }
+}
+
+internal fun timerLabel(seconds: Int): String = when (seconds) {
+    0 -> "Timer off"
+    3 -> "Timer 3s"
+    10 -> "Timer 10s"
+    20 -> "Timer 20s"
+    else -> "Timer ${seconds}s"
 }
 
 @Composable
@@ -399,7 +466,8 @@ private fun CaptureRow(
     onCapturePhoto: () -> Unit,
     onToggleRecording: () -> Unit,
 ) {
-    val shutterEnabled = !uiState.isSavingPhoto && !uiState.isRecording
+    val countdownActive = uiState.countdown != null
+    val shutterEnabled = !uiState.isSavingPhoto && !uiState.isRecording && !countdownActive
     val shutterAlpha = if (shutterEnabled || uiState.isSavingPhoto) 1f else .34f
     Box(modifier = Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
         Box(
@@ -422,7 +490,7 @@ private fun CaptureRow(
         }
         Button(
             onClick = onToggleRecording,
-            enabled = !uiState.isSavingPhoto,
+            enabled = !uiState.isSavingPhoto && !countdownActive,
             shape = RoundedCornerShape(12.dp),
             border = if (uiState.isRecording) null else BorderStroke(1.dp, Color.White.copy(alpha = .24f)),
             colors = ButtonDefaults.buttonColors(

@@ -38,6 +38,8 @@ class LiveScreenTest {
         onCapturePhoto: () -> Unit = {},
         onToggleRecording: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
+        onCycleTimer: () -> Unit = {},
+        onCancelCountdown: () -> Unit = {},
     ) {
         composeRule.setContent {
             LiveScreen(
@@ -51,6 +53,8 @@ class LiveScreenTest {
                 onCapturePhoto = onCapturePhoto,
                 onToggleRecording = onToggleRecording,
                 onOpenSettings = onOpenSettings,
+                onCycleTimer = onCycleTimer,
+                onCancelCountdown = onCancelCountdown,
                 previewContent = {},
             )
         }
@@ -63,6 +67,8 @@ class LiveScreenTest {
         isSavingPhoto: Boolean = false,
         levelEnabled: Boolean = true,
         thermalWarning: Boolean = false,
+        timerSeconds: Int = 0,
+        countdown: CaptureCountdown? = null,
     ) = LiveUiState(
         connection = LiveConnectionState.CONNECTED,
         isLive = isLive,
@@ -72,6 +78,8 @@ class LiveScreenTest {
         levelEnabled = levelEnabled,
         thermalWarning = thermalWarning,
         thermal = if (thermalWarning) ThermalStatus.WARM else ThermalStatus.OK,
+        timerSeconds = timerSeconds,
+        countdown = countdown,
     )
 
     @Test fun `disconnected state shows connect action`() {
@@ -199,5 +207,50 @@ class LiveScreenTest {
         content(connected(isSavingPhoto = true))
         composeRule.onNodeWithTag(LiveTestTags.SHUTTER_DISC, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag(LiveTestTags.SHUTTER_PROGRESS).assertIsDisplayed()
+    }
+
+    @Test fun `idle screen shows timer off and invokes cycle callback`() {
+        var cycles = 0
+        content(connected(), onCycleTimer = { cycles += 1 })
+        composeRule.onNodeWithTag(LiveTestTags.TIMER).assertIsDisplayed()
+        composeRule.onNodeWithText("Timer off").assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.TIMER).assertIsNotSelected()
+        composeRule.onNodeWithTag(LiveTestTags.TIMER).performClick()
+        assertEquals(1, cycles)
+    }
+
+    @Test fun `timer state shows selected label and zero is unselected`() {
+        var state by mutableStateOf(connected(timerSeconds = 0))
+        composeRule.setContent {
+            LiveScreen(
+                uiState = state,
+                onConnect = {},
+                previewContent = {},
+            )
+        }
+        composeRule.onNodeWithTag(LiveTestTags.TIMER).assertIsNotSelected()
+        composeRule.onNodeWithText("Timer off").assertIsDisplayed()
+        composeRule.runOnIdle { state = state.copy(timerSeconds = 10) }
+        composeRule.onNodeWithTag(LiveTestTags.TIMER).assertIsSelected()
+        composeRule.onNodeWithText("Timer 10s").assertIsDisplayed()
+    }
+
+    @Test fun `countdown shows numeral and cancel and disables capture-conflicting controls`() {
+        var cancels = 0
+        content(
+            connected(countdown = CaptureCountdown(CaptureTarget.PHOTO, 7, 10)),
+            onCancelCountdown = { cancels += 1 },
+        )
+        composeRule.onNodeWithTag(LiveTestTags.COUNTDOWN).assertIsDisplayed()
+        composeRule.onNodeWithText("7").assertIsDisplayed()
+        composeRule.onNodeWithTag(LiveTestTags.COUNTDOWN_CANCEL).performClick()
+        assertEquals(1, cancels)
+        composeRule.onNodeWithTag(LiveTestTags.SHUTTER).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.RECORD).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.SETTINGS).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.RESOLUTION).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.TIMER).assertIsNotEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.PROJECTION).assertIsEnabled()
+        composeRule.onNodeWithTag(LiveTestTags.LEVEL).assertIsEnabled()
     }
 }

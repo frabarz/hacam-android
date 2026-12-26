@@ -7,6 +7,14 @@ import cl.frabarz.hacam.gl.Projection
 
 enum class LiveConnectionState { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
+enum class CaptureTarget { PHOTO, VIDEO }
+
+data class CaptureCountdown(
+    val target: CaptureTarget,
+    val secondsRemaining: Int,
+    val totalSeconds: Int,
+)
+
 data class LiveUiState(
     val connection: LiveConnectionState = LiveConnectionState.DISCONNECTED,
     val cameraPresent: Boolean = false,
@@ -24,4 +32,6 @@ data class LiveUiState(
     val thermalWarning: Boolean = false,
     val message: String? = null,
     val error: String? = null,
+    val timerSeconds: Int = 0,
+    val countdown: CaptureCountdown? = null,
 )

@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,7 @@ class LiveViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
     private val idlePoll: suspend () -> Unit = { delay(IDLE_POLL_MS) },
     private val recordingTick: suspend () -> Unit = { delay(1000) },
+    private val countdownTick: suspend () -> Unit = { delay(1000) },
 ) : ViewModel() {
     private val _state = MutableStateFlow(LiveUiState())
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
@@ -59,6 +61,7 @@ class LiveViewModel(
     @Volatile private var recorder: VideoRecorder? = null
     private var recordingFile: File? = null
     private var recordingTimer: Job? = null
+    private var countdownJob: Job? = null
     @Volatile private var recordingResolution: VideoResolution? = null
 
     init {
@@ -99,6 +102,7 @@ class LiveViewModel(
             return
         }
         connectJob?.cancel()
+        resetCaptureTimer()
         val previous = connection
         connection = newConnection
         _state.update { it.copy(connection = LiveConnectionState.CONNECTING, error = null) }
@@ -129,7 +133,33 @@ class LiveViewModel(
         }
     }
 
+    fun cycleTimer() {
+        val current = _state.value
+        if (current.connection != LiveConnectionState.CONNECTED ||
+            current.isSavingPhoto || current.isRecording || current.countdown != null
+        ) return
+        val options = listOf(0, 3, 10, 20)
+        val next = options[(options.indexOf(current.timerSeconds) + 1) % options.size]
+        _state.update { it.copy(timerSeconds = next) }
+    }
+
+    fun cancelCountdown() {
+        cancelCountdownInternal()
+    }
+
     fun capturePhoto(orientation: PhotoOrientation = PhotoOrientation.Deg0) {
+        val current = _state.value
+        if (current.connection != LiveConnectionState.CONNECTED ||
+            current.isSavingPhoto || current.isRecording || current.countdown != null
+        ) return
+        if (current.timerSeconds > 0) {
+            startCountdown(CaptureTarget.PHOTO) { capturePhotoInternal(orientation) }
+            return
+        }
+        capturePhotoInternal(orientation)
+    }
+
+    private fun capturePhotoInternal(orientation: PhotoOrientation) {
         val current = _state.value
         if (current.connection != LiveConnectionState.CONNECTED ||
             current.isSavingPhoto || current.isRecording
@@ -155,7 +185,7 @@ class LiveViewModel(
 
     fun toggleRecording(hasAudioPermission: Boolean) {
         val current = _state.value
-        if (current.connection != LiveConnectionState.CONNECTED) return
+        if (current.connection != LiveConnectionState.CONNECTED || current.countdown != null) return
         if (current.isRecording) {
             viewModelScope.launch { stopRecordingInternal(save = true) }
             return
@@ -164,7 +194,43 @@ class LiveViewModel(
             _state.update { it.copy(message = "Microphone permission required") }
             return
         }
+        if (current.timerSeconds > 0) {
+            startCountdown(CaptureTarget.VIDEO) {
+                viewModelScope.launch { startRecordingInternal() }
+            }
+            return
+        }
         viewModelScope.launch { startRecordingInternal() }
+    }
+
+    private fun startCountdown(target: CaptureTarget, onComplete: () -> Unit) {
+        val total = _state.value.timerSeconds
+        if (total <= 0) return
+        countdownJob?.cancel()
+        _state.update { it.copy(countdown = CaptureCountdown(target, total, total)) }
+        countdownJob = viewModelScope.launch {
+            for (remaining in total - 1 downTo 1) {
+                countdownTick()
+                ensureActive()
+                _state.update { it.copy(countdown = CaptureCountdown(target, remaining, total)) }
+            }
+            countdownTick()
+            ensureActive()
+            countdownJob = null
+            _state.update { it.copy(countdown = null) }
+            onComplete()
+        }
+    }
+
+    private fun cancelCountdownInternal() {
+        countdownJob?.cancel()
+        countdownJob = null
+        _state.update { it.copy(countdown = null) }
+    }
+
+    private fun resetCaptureTimer() {
+        cancelCountdownInternal()
+        _state.update { it.copy(timerSeconds = 0) }
     }
 
     private suspend fun startRecordingInternal() {
@@ -334,6 +400,7 @@ class LiveViewModel(
     }
 
     fun powerOff() {
+        resetCaptureTimer()
         viewModelScope.launch {
             cancelPreviewAndJoin()
             val wasRecording = recorder != null
@@ -359,6 +426,7 @@ class LiveViewModel(
 
     fun disconnect() {
         connectJob?.cancel()
+        resetCaptureTimer()
         viewModelScope.launch {
             cancelPreviewAndJoin()
             val wasRecording = recorder != null
@@ -395,6 +463,7 @@ class LiveViewModel(
         previewJob = null
         recordingTimer?.cancel()
         recordingTimer = null
+        resetCaptureTimer()
         val wasRecording = recorder != null
         discardRecording()
         runBlocking {

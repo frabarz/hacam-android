@@ -5,14 +5,20 @@ import cl.frabarz.hacam.camera.FakeCameraEngine
 import cl.frabarz.hacam.camera.LiveResolution
 import cl.frabarz.hacam.camera.NativeFrame
 import cl.frabarz.hacam.camera.PhotoOrientation
+import android.net.Uri
 import cl.frabarz.hacam.camera.ThermalStatus
 import cl.frabarz.hacam.gl.Projection
+import cl.frabarz.hacam.media.MediaSink
+import cl.frabarz.hacam.media.PhotoLocation
+import cl.frabarz.hacam.media.SavedMedia
 import cl.frabarz.hacam.usb.CameraConnection
 import cl.frabarz.hacam.video.VideoRecorderFactory
 import java.io.File
 import cl.frabarz.hacam.util.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -47,8 +53,9 @@ class LiveViewModelTest {
         engine: FakeCameraEngine,
         testScope: TestScope,
         sink: FakeFrameSink = FakeFrameSink(),
-        mediaSink: FakeMediaSink = FakeMediaSink(),
+        mediaSink: MediaSink = FakeMediaSink(),
         recorderFactory: VideoRecorderFactory = FakeVideoRecorderFactory(),
+        countdownTick: suspend () -> Unit = { kotlinx.coroutines.delay(1000) },
     ): LiveViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
         return LiveViewModel(
@@ -60,6 +67,7 @@ class LiveViewModelTest {
             createRecordingFile = { File.createTempFile("hacam-test", ".mp4").also { it.delete() } },
             idlePoll = { awaitCancellation() },
             recordingTick = { awaitCancellation() },
+            countdownTick = countdownTick,
         )
     }
 
@@ -358,5 +366,167 @@ class LiveViewModelTest {
         runCurrent()
         assertNull(vm.state.value.message)
         assertTrue(!vm.state.value.isLive)
+    }
+
+    @Test fun `timer cycles off 3s 10s 20s off`() = runTest {
+        val vm = viewModel(FakeCameraEngine(), this)
+        vm.connect(FakeConnection(42))
+        val seen = mutableListOf(vm.state.value.timerSeconds)
+        repeat(4) {
+            vm.cycleTimer()
+            seen += vm.state.value.timerSeconds
+        }
+        assertEquals(listOf(0, 3, 10, 20, 0), seen)
+    }
+
+    @Test fun `photo timer counts down then captures after zero`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(engine, this, countdownTick = { tick.receive() })
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.capturePhoto(PhotoOrientation.Deg90)
+        assertEquals(CaptureCountdown(CaptureTarget.PHOTO, 3, 3), vm.state.value.countdown)
+        assertTrue(engine.photoCalls.isEmpty())
+        repeat(3) {
+            tick.send(Unit)
+            runCurrent()
+        }
+        assertEquals(1, engine.photoCalls.size)
+        assertEquals(Triple(3, false, 7L), engine.photoCalls.single())
+        assertNull(vm.state.value.countdown)
+        assertEquals(3, vm.state.value.timerSeconds)
+    }
+
+    @Test fun `video timer counts down then starts recording`() = runTest {
+        val engine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(engine, this, countdownTick = { tick.receive() })
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.toggleRecording(true)
+        assertEquals(CaptureCountdown(CaptureTarget.VIDEO, 3, 3), vm.state.value.countdown)
+        assertTrue(!vm.state.value.isRecording)
+        repeat(3) {
+            tick.send(Unit)
+            runCurrent()
+        }
+        assertNull(vm.state.value.countdown)
+        assertTrue(vm.state.value.isRecording)
+        assertTrue(engine.calls.contains("startRecording"))
+        vm.disconnect()
+    }
+
+    @Test fun `cancel countdown prevents capture`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(engine, this, countdownTick = { tick.receive() })
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.countdown)
+        vm.cancelCountdown()
+        assertNull(vm.state.value.countdown)
+        tick.send(Unit)
+        runCurrent()
+        assertTrue(engine.photoCalls.isEmpty())
+    }
+
+    @Test fun `busy timer cycle is ignored`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val media = object : MediaSink {
+            override suspend fun savePhoto(jpeg: ByteArray, location: PhotoLocation?): SavedMedia {
+                gate.await()
+                return SavedMedia("gated.jpg", Uri.parse("content://hacam/gated.jpg"), "image/jpeg")
+            }
+
+            override suspend fun saveVideo(file: File): SavedMedia = error("unused")
+        }
+        val savingVm = viewModel(FakeCameraEngine(photo = byteArrayOf(1)), this, mediaSink = media)
+        savingVm.connect(FakeConnection(42))
+        savingVm.capturePhoto()
+        assertTrue(savingVm.state.value.isSavingPhoto)
+        savingVm.cycleTimer()
+        assertEquals(0, savingVm.state.value.timerSeconds)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(!savingVm.state.value.isSavingPhoto)
+
+        val recordingVm = viewModel(
+            FakeCameraEngine(settingValues = mutableMapOf(4 to 10)),
+            this,
+        )
+        recordingVm.connect(FakeConnection(42))
+        recordingVm.toggleRecording(true)
+        runCurrent()
+        assertTrue(recordingVm.state.value.isRecording)
+        recordingVm.cycleTimer()
+        assertEquals(0, recordingVm.state.value.timerSeconds)
+        recordingVm.disconnect()
+
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val countdownVm = viewModel(
+            FakeCameraEngine(photo = byteArrayOf(1)),
+            this,
+            countdownTick = { tick.receive() },
+        )
+        countdownVm.connect(FakeConnection(42))
+        countdownVm.cycleTimer()
+        countdownVm.capturePhoto()
+        assertEquals(CaptureCountdown(CaptureTarget.PHOTO, 3, 3), countdownVm.state.value.countdown)
+        countdownVm.cycleTimer()
+        assertEquals(3, countdownVm.state.value.timerSeconds)
+        countdownVm.cancelCountdown()
+    }
+
+    @Test fun `disconnect resets timer and cancels countdown`() = runTest {
+        val engine = FakeCameraEngine(photo = byteArrayOf(1))
+        val tick = Channel<Unit>(Channel.UNLIMITED)
+        val vm = viewModel(engine, this, countdownTick = { tick.receive() })
+        vm.connect(FakeConnection(42))
+        vm.cycleTimer()
+        vm.cycleTimer()
+        assertEquals(10, vm.state.value.timerSeconds)
+        vm.capturePhoto()
+        assertNotNull(vm.state.value.countdown)
+        vm.disconnect()
+        assertNull(vm.state.value.countdown)
+        assertEquals(0, vm.state.value.timerSeconds)
+        tick.send(Unit)
+        runCurrent()
+        assertTrue(engine.photoCalls.isEmpty())
+    }
+
+    @Test fun `power off and shutdown reset timer and cancel countdown`() = runTest {
+        val powerEngine = FakeCameraEngine(settingValues = mutableMapOf(4 to 10))
+        val powerTick = Channel<Unit>(Channel.UNLIMITED)
+        val powerVm = viewModel(powerEngine, this, countdownTick = { powerTick.receive() })
+        powerVm.connect(FakeConnection(42))
+        powerVm.cycleTimer()
+        powerVm.cycleTimer()
+        powerVm.toggleRecording(true)
+        assertNotNull(powerVm.state.value.countdown)
+        powerVm.powerOff()
+        assertNull(powerVm.state.value.countdown)
+        assertEquals(0, powerVm.state.value.timerSeconds)
+        powerTick.send(Unit)
+        runCurrent()
+        assertTrue(!powerVm.state.value.isRecording)
+        assertTrue(!powerEngine.calls.contains("startRecording"))
+
+        val shutdownEngine = FakeCameraEngine(photo = byteArrayOf(1))
+        val shutdownTick = Channel<Unit>(Channel.UNLIMITED)
+        val shutdownVm = viewModel(shutdownEngine, this, countdownTick = { shutdownTick.receive() })
+        shutdownVm.connect(FakeConnection(42))
+        shutdownVm.cycleTimer()
+        shutdownVm.cycleTimer()
+        shutdownVm.capturePhoto()
+        assertNotNull(shutdownVm.state.value.countdown)
+        shutdownVm.shutdown()
+        assertNull(shutdownVm.state.value.countdown)
+        assertEquals(0, shutdownVm.state.value.timerSeconds)
+        shutdownTick.send(Unit)
+        runCurrent()
+        assertTrue(shutdownEngine.photoCalls.isEmpty())
     }
 }

@@ -131,6 +131,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onOpenSettings = { showSettings = true },
+                            onCycleTimer = viewModel::cycleTimer,
+                            onCancelCountdown = viewModel::cancelCountdown,
                         )
                     }
                 }
