@@ -6,15 +6,12 @@
 ## Goal
 
 Build a maintained Android client for the Huawei EnVizion 360 camera (CV60, USB
-`12D1:109B`). The app starts from the `highway` Kotlin template and uses a
-forked `hacam-lib-rs` Rust core for the camera protocol, bridged to Android over
-JNI and an Android USB file descriptor.
+`12D1:109B`). The app uses a Kotlin/Compose Android project and a forked
+`hacam-lib-rs` Rust core for the camera protocol, bridged to Android over JNI
+and an Android USB file descriptor.
 
 ## Inputs
 
-- `highway` template: `https://tangled.org/frabarz.cl/highway`, `main` at
-  `d1a77f8` (Kotlin 2.2.21, Compose BOM 2026.06.01, compile/target SDK 36,
-  minSdk 29, Gradle 8.14.4, AGP 8.13.2, JDK 17, Nix flake).
 - Rust driver: `https://github.com/timleg002/hacam-lib-rs`, `master` at
   `db5fd33` (Apache-2.0 OR BSD-2-Clause).
 - Reference Android client: `https://github.com/cyrinux/ha360`, main as of
@@ -243,8 +240,8 @@ handle.
 
 ## Build and toolchain
 
-- Keep `highway` main stack: JDK 17, Gradle 8.14.4, AGP 8.13.2, Kotlin 2.2.21,
-  compile/target SDK 36, minSdk 29.
+- Toolchain: JDK 17, Gradle 8.14.4, AGP 8.13.2, Kotlin 2.2.21, Compose BOM
+  2026.06.01, compile/target SDK 36, minSdk 29.
 - Add to the flake: NDK `29.0.14206865`, `rustc`, `cargo`, `cargo-ndk` 4.1.2.
 - Add `rust/` sources and `Cargo.lock` to the flake source allowlist. The Nix
   Gradle derivations already run unsandboxed with network access; Cargo must

@@ -1,5 +1,10 @@
 # hacam-lib-rs
 
+> **HaCam fork:** This copy is forked from
+> [timleg002/hacam-lib-rs](https://github.com/timleg002/hacam-lib-rs) for the
+> HaCam Android app. Local changes, including Android USB file-descriptor
+> support, are listed in [UPSTREAM.md](UPSTREAM.md).
+
 A Rust cross-platform userspace driver for interacting with the Huawei EnVizion 360° Camera (Huawei CV60).
 
 ## Platform support

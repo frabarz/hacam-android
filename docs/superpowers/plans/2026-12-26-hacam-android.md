@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a modern Android client for the Huawei EnVizion 360 (CV60) camera using the `highway` Kotlin/Compose template and a forked `hacam-lib-rs` Rust core bridged over JNI.
+**Goal:** Build a modern Android client for the Huawei EnVizion 360 (CV60) camera using a Kotlin/Compose Android project and a forked `hacam-lib-rs` Rust core bridged over JNI.
 
 **Architecture:** Kotlin owns Compose UI, USB permission/open, MediaCodec/MediaMuxer/MediaStore, and the OpenGL 360 viewer. Rust owns the camera protocol and wraps a duplicated Android USB file descriptor through `nusb::Device::from_fd()`. A single-thread Kotlin dispatcher serializes all native camera calls; `LiveViewModel` feeds frames to the decoder and optional recorder.
 
@@ -14,7 +14,7 @@
 
 - Application id and namespace: `cl.frabarz.hacam`; debug application id suffix `.debug`.
 - Project name: `hacam`; app display name: `HaCam`.
-- Base template: `highway` `main` at `d1a77f8`, with Kotlin/Compose/SDK 36 versions unchanged.
+- Toolchain baseline: Kotlin 2.2.21, Compose BOM 2026.06.01, compile/target SDK 36, minSdk 29, Gradle 8.14.4, AGP 8.13.2, JDK 17.
 - Camera USB identity: vendor `0x12D1` (4817), product `0x109B` (4251).
 - Initial ABI: `arm64-v8a` only. `minSdk` is 29 (Android 10).
 - Rust upstream: `hacam-lib-rs` `master` at `db5fd33`, Apache-2.0 OR BSD-2-Clause.
@@ -33,10 +33,10 @@
 
 ---
 
-### Task 1: Bootstrap the HaCam project from the highway template
+### Task 1: Bootstrap the HaCam project
 
 **Files:**
-- Copy from `highway` at `d1a77f8`:
+- Start from the Kotlin/Compose Android scaffold at these locations:
   - `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `gradle/`, `flake.nix`, `flake.lock`, `.github/workflows/ci.yml`, `.gitignore`
   - `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/...`, `app/src/test/...`, `app/src/androidTest/...`
 - Rename/create:
@@ -48,12 +48,12 @@
 - Remove sample feature files under `data/` and `ui/home/`; keep `ui/theme/`.
 
 **Interfaces:**
-- Consumes: template Gradle/Compose/Nix setup.
+- Consumes: Gradle/Compose/Nix project setup.
 - Produces: `HaCamApplication`, `AppContainer`, `AppContainerProvider`, and a placeholder `MainActivity` showing `HaCam` plus `Camera not connected`.
 
-- [ ] **Step 1: Copy the template and rename the project**
+- [ ] **Step 1: Create the project scaffold**
 
-Copy the listed files from `/tmp/opencode/highway` (or a fresh clone of `https://tangled.org/frabarz.cl/highway` at `d1a77f8`). Replace package `cl.frabarz.highway` with `cl.frabarz.hacam`, namespace/applicationId with `cl.frabarz.hacam`, root project name with `hacam`, app name string with `HaCam`, and theme names with `Theme.HaCam`. Delete the sample `data/`, `ui/home/`, `ArrivalsRepository` tests, and sample launcher copy only if it references `highway`.
+Use package `cl.frabarz.hacam`, namespace/applicationId `cl.frabarz.hacam`, root project name `hacam`, app name string `HaCam`, and theme names `Theme.HaCam`. Keep only the scaffold files HaCam needs and remove sample feature files.
 
 - [ ] **Step 2: Write the failing placeholder test**
 
@@ -98,7 +98,7 @@ class DefaultAppContainer : AppContainer
 
 `MainActivity.kt` sets a Compose `Surface` with a `Column` containing `Text("HaCam")` and `Text("Camera not connected")`. Register `android:name=".HaCamApplication"` in the manifest.
 
-- [ ] **Step 5: Run the test and then all template checks**
+- [ ] **Step 5: Run the test and then the project checks**
 
 Run: `nix develop -c gradle testDebugUnitTest --tests 'cl.frabarz.hacam.MainActivityTest' --console=plain`  
 Expected: PASS.  
@@ -109,7 +109,7 @@ Expected: PASS.
 
 ```bash
 git add .
-git commit -m "chore: bootstrap HaCam from highway template"
+git commit -m "chore: bootstrap HaCam project"
 ```
 
 ---

@@ -27,8 +27,9 @@
    Android connection exactly once. Do not close the Android connection while
    Rust is using its duplicate.
 
-If `nusb` cannot claim/wrap the fd on a real device, implement a Kotlin
-`CameraEngine` using `UsbDeviceConnection.bulkTransfer` (reference: ha360's
+The Rust fd path works on the tested Moto G84 5G. If another phone rejects
+`nusb` claim/wrap, implement a Kotlin `CameraEngine` using
+`UsbDeviceConnection.bulkTransfer` (reference: ha360's
 `BotTransport`/`HaCam`) and swap it in `DefaultAppContainer`; the rest of the
 app is independent of the engine.
 
@@ -75,7 +76,8 @@ app is independent of the engine.
   exposed dropdowns for longer option lists, and clickable action rows for
   sync/power-off. It hides a setting when its reported value is not in the
   known option list (CV60 firmware reports bitrate as raw `2` and ignores
-  bitrate writes).
+  bitrate writes). The top-bar arrow and system Back both return to the live
+  screen through `onBack` and `BackHandler`.
 
 ## Solo capture and photo geotagging
 

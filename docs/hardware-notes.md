@@ -1,6 +1,46 @@
 # Hardware validation notes
 
-## 2026-12-26 — Task 5 gate: not executed
+This is a dated log of device testing. The entries at the bottom are the
+newest. The quick summary below reflects the latest state as of 2026-12-26;
+the full manual procedure is in
+[`docs/hardware-test-checklist.md`](hardware-test-checklist.md).
+
+## Current status (2026-12-26)
+
+Checked on a Moto G84 5G (Android 14, arm64-v8a) with a CV60 reporting model
+`VSC010Z`:
+
+- Connection through the Rust `nusb` USB file-descriptor path, on debug and
+  release builds.
+- Live preview at 1920x960 (about 30 fps) and 3840x1920 (29-30 fps using the
+  software H.264 decoder).
+- Release APK checks: `libhacam_jni.so` is packaged for `arm64-v8a`, ELF loads
+  are 16 KB aligned, and R8 keeps the `NativeFrame` constructor used by JNI.
+- Live-screen overlay layout and controls, recording start/stop saving an MP4,
+  opening Settings, confirmation and power-off, and the app-driven portrait
+  flip.
+
+Implemented and covered by JVM/Robolectric tests, but still needing a manual
+pass with the camera:
+
+- Photo capture and save to `DCIM/HaCam`, GPano XMP, and GPS EXIF/geotagging.
+- Self-timer, three-shot capture, save notice, `View`/`Dismiss`, and the
+  no-viewer fallback.
+- Video audio, A/V sync, and detach during recording.
+- Settings changes other than the camera logo read/write check, including EV
+  slider dragging on the Material 3 screen.
+- Full section 8 rotation checks, the Huawei watermark effect on saved media,
+  and a 16 KB-page device.
+
+Known camera limitations: CV60 firmware reports a fixed bitrate value and
+ignores bitrate writes, so that row is hidden; `logo_type` is a capture
+watermark, not a live-preview effect. 4K preview can fall back to software
+decoding and is heavier on the phone than 1920x960.
+
+## 2026-12-26 — Task 5 gate: not executed (superseded)
+
+This early entry was recorded before a phone was available. The smoke test
+below superseded it.
 
 No Android phone or CV60 camera was attached during implementation (`adb devices`
 listed no devices). The Rust fd path (`UsbDeviceConnection.getFileDescriptor()` →
@@ -44,7 +84,7 @@ settings read/write, power-off/detach at each state, 16 KB-page device.
 
 Verified on the debug build with the CV60 connected:
 - Live idle: preview is edge-to-edge, Settings gear sits below the status bar, and `360° / 1920 / Level`, the centered shutter, and `Record` all sit above the 3-button navigation bar. No live badge, model, fps, glass blur, or Power button appears.
-- Recording: top-left `REC 0:04`; `1920` and Settings dim; shutter dims; `Stop 0:04` stays reachable. Stopping returned to idle and saved a 7.4 MB MP4 in `Movies/HaCam`.
+- Recording: top-left `REC 0:04`; `1920` and Settings dim; shutter dims; `Stop 0:04` stays reachable. Stopping returned to idle and saved a 7.4 MB MP4 (now saved under `DCIM/HaCam`).
 - Settings: dark theme loads, its bottom actions are above the navigation bar, and `Power off camera` opens the confirmation dialog. Confirming powered the camera off, disconnected, and returned to the disconnected gate. No crashes were logged.
 
 Photo-save progress UI was covered by Compose tests only (camera had been powered off before taking a still).
@@ -115,9 +155,10 @@ when the system rotation lock was enabled: the activity requested
 `REVERSE_PORTRAIT` explicitly. `PortraitOrientationTracker` uses the phone Y
 axis with a centre deadband and dominance check so flat/sideways readings keep
 the last portrait orientation; photo orientation reads display rotation at
-shutter tap. Unit tests cover the tracker and manifest/requested orientation;
-a physical 180° flip with rotation lock enabled still needs device validation
-per checklist section 8.
+shutter tap. Unit tests cover the tracker and manifest/requested orientation.
+The basic portrait/reverse-portrait flip was confirmed on the test phone; the
+remaining section 8 checks (90°/270° lock behavior and `Deg180` photo
+orientation) still need a manual pass.
 
 ## 2026-12-26 — bitrate setting unsupported by camera firmware
 

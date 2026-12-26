@@ -1,7 +1,7 @@
 # Hardware test checklist
 
-Run these on a real Android 10+ phone with a CV60 camera. Record results in
-`docs/hardware-notes.md`.
+Run these on a real Android 10+ arm64 phone with a CV60 camera. Record results
+in [`hardware-notes.md`](hardware-notes.md).
 
 ## 1. Fresh install, no camera
 - [ ] Launch HaCam: "Camera not connected" and Connect camera button shown.
@@ -44,6 +44,8 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Exposure compensation is a 13-step slider; `0.0` sends protocol code `0`, and dragging writes once on release.
 - [ ] Each supported setting changes, persists after leaving/re-entering, and reads back.
 - [ ] `Huawei logo` and `Save photo location` use switches; enabling Save location requests location permission when needed and the permission error appears inline.
+- [ ] Turning `Huawei logo` on adds the watermark to captured photos/videos and turning it off removes it.
+- [ ] The top-bar back arrow and the Android system Back button both return to the live screen.
 - [ ] Sync camera clock updates timestamps on the next photo/video.
 - [ ] `Power off camera` is a scrollable action row; Cancel does nothing; confirm powers off and returns to the disconnected gate.
 
@@ -77,5 +79,6 @@ Run these on a real Android 10+ phone with a CV60 camera. Record results in
 - [ ] Settings `Save photo location` = `On` (permission granted): captured JPEG has GPS latitude/longitude (plus altitude/bearing/timestamp where available) and, if 2:1, GPano XMP; gallery treats it as a 360° photo and location metadata is intact.
 - [ ] Settings `Save photo location` = `Off`: captured JPEG has no GPS EXIF tags (GPano XMP still present for 2:1 photos).
 - [ ] First time enabling `Save photo location` asks for location permission; denying keeps the setting Off and shows `Location permission required`.
-- [ ] Granting only approximate/coarse location enables `Save photo location`; capture succeeds and tags the photo using a network fix when available (or reports `Saved <name> — no location` if no fix arrives within ~5 s).
-- [ ] `Save photo location` = `On` with no fix available still saves the photo, with the `— no location` notice suffix and no GPS tags.
+- [ ] Granting only approximate/coarse location enables `Save photo location`; capture succeeds and tags the photo using a network fix when available (or reports `Saved <name>` with the `no location` suffix if no fix arrives within about 5 seconds).
+- [ ] `Save photo location` = `On` with no fix available still saves the photo, adds the `no location` suffix to the notice, and writes no GPS tags.
+- [ ] Turning `Save photo location` off clears the preference and stops GPS tagging without asking for permission.
