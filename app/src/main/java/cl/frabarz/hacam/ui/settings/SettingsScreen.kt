@@ -1,5 +1,6 @@
 package cl.frabarz.hacam.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    BackHandler(onBack = onBack)
     var showPowerConfirm by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
