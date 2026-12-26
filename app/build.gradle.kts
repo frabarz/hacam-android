@@ -1,0 +1,146 @@
+import com.android.build.api.variant.HasHostTestsBuilder
+import com.android.build.api.variant.HostTestBuilder
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "cl.frabarz.hacam"
+    compileSdk = libs.versions.compileSdk.get().toInt()
+
+    // Load-bearing, do not remove. AGP 8.13 defaults to build-tools 35.0.0,
+    // which is not the version the Nix flake installs - the build would
+    // download it at build time instead of using the pinned one. The flake
+    // reads this version from libs.versions.toml, so there is only one place
+    // to change it.
+    buildToolsVersion = libs.versions.buildTools.get()
+
+    defaultConfig {
+        applicationId = "cl.frabarz.hacam"
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
+        versionCode = 1
+        versionName = "0.1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Debug signing keeps `assembleRelease` usable out of the box.
+            // Replace with a real keystore before publishing.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    testOptions {
+        unitTests {
+            // Required for Robolectric to read the merged manifest and resources.
+            isIncludeAndroidResources = true
+
+            all { test ->
+                // Robolectric downloads its `android-all` runtimes at test time.
+                // The Nix build pre-fetches them into the store and points
+                // Robolectric at them, so the checks do not depend on the
+                // network. Outside Nix the variable is unset and Robolectric
+                // resolves the runtimes as usual.
+                providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_DIR").orNull?.let { dir ->
+                    test.systemProperty("robolectric.offline", "true")
+                    test.systemProperty("robolectric.dependency.dir", dir)
+                }
+            }
+        }
+    }
+
+    lint {
+        abortOnError = true
+        checkDependencies = true
+        warningsAsErrors = false
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.core)
+    debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.turbine)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+
+    // Ships the empty activity used by Compose UI tests (both androidTest and
+    // Robolectric-based unit tests).
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variantBuilder ->
+        // `enableUnitTest` is deprecated and goes away in AGP 9. The
+        // replacement is the host test builder.
+        @Suppress("UNCHECKED_CAST")
+        val hostTests = (variantBuilder as HasHostTestsBuilder).hostTests
+        val unitTest = requireNotNull(hostTests[HostTestBuilder.UNIT_TEST_TYPE]) {
+            "No unit test builder on ${variantBuilder.name}; the release variant " +
+                "would run unit tests it is meant to skip"
+        }
+        unitTest.enable = false
+    }
+}

@@ -1,0 +1,26 @@
+package cl.frabarz.hacam
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29, 35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MainActivityTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun `placeholder shows app name and disconnected state`() {
+        composeRule.onNodeWithText("HaCam").assertIsDisplayed()
+        composeRule.onNodeWithText("Camera not connected").assertIsDisplayed()
+    }
+}
